@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>KimAI AutoComplete</title>
+  <!-- Pictogramme seul, bleu sur fond transparent -->
+  <circle cx="114" cy="142" r="70" fill="none" stroke="#0969DA" stroke-width="20"/>
+  <path d="M114 104 V142 L141 160" fill="none" stroke="#0969DA" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M196 24 C199 46 205 52 227 55 C205 58 199 64 196 86 C193 64 187 58 165 55 C187 52 193 46 196 24 Z" fill="#0969DA"/>
+  <path d="M226 92 C228 101 230 103 239 105 C230 107 228 109 226 118 C224 109 222 107 213 105 C222 103 224 101 226 92 Z" fill="#2F81F7"/>
+</svg>

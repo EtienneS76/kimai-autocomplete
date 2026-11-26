@@ -1,0 +1,106 @@
+name: Release
+
+# Chaque push sur la branche principale publie une nouvelle version (installateurs macOS + Windows,
+# artefacts de mise à jour signés et latest.json pour l'updater intégré).
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  version:
+    name: Calcul de la version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      short: ${{ steps.v.outputs.short }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        # Version affichée à deux chiffres « v0.N » : MAJEUR vient de package.json (0), N est le numéro
+        # d'exécution du workflow (1, 2, 3… : unique et croissant, sans commit de bump, donc sans boucle de CI).
+        # Tauri, Cargo et l'updater exigent du semver à trois composantes : la version interne est « 0.N.0 ».
+        # Une relance du même run réutilise la même version / release.
+        run: |
+          major=$(node -p "require('./package.json').version.split('.')[0]")
+          echo "version=${major}.${GITHUB_RUN_NUMBER}.0" >> "$GITHUB_OUTPUT"
+          echo "short=${major}.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build ${{ matrix.name }}
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS (Apple Silicon)
+            platform: macos-latest
+            args: --target aarch64-apple-darwin
+            rust-targets: aarch64-apple-darwin
+          - name: macOS (Intel)
+            platform: macos-latest
+            args: --target x86_64-apple-darwin
+            rust-targets: x86_64-apple-darwin
+          - name: Windows
+            platform: windows-latest
+            args: ""
+            rust-targets: ""
+    runs-on: ${{ matrix.platform }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust-targets }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Version dans package.json, Cargo.toml et tauri.conf.json (dans le runner seulement)
+        shell: bash
+        run: |
+          node -e "
+            const fs = require('fs');
+            const v = process.env.VERSION;
+            const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8')); pkg.version = v;
+            fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
+            const conf = JSON.parse(fs.readFileSync('src-tauri/tauri.conf.json', 'utf8')); conf.version = v;
+            fs.writeFileSync('src-tauri/tauri.conf.json', JSON.stringify(conf, null, 2) + '\n');
+            const cargo = fs.readFileSync('src-tauri/Cargo.toml', 'utf8').replace(/^version = \".*\"/m, 'version = \"' + v + '\"');
+            fs.writeFileSync('src-tauri/Cargo.toml', cargo);
+          "
+
+      - run: npm ci
+
+      - name: Tests
+        run: npm test
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: v${{ needs.version.outputs.short }}
+          releaseName: KimAI AutoComplete v${{ needs.version.outputs.short }}
+          releaseBody: Voir les commits depuis la version précédente.
+          releaseDraft: false
+          prerelease: false
+          # Artefacts de mise à jour signés + latest.json (seulement en CI : les builds locaux n'ont pas la clé).
+          includeUpdaterJson: true
+          args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json

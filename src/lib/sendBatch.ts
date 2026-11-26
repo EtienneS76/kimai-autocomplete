@@ -1,0 +1,93 @@
+import { minutesToTime, timeToMinutes } from "./dates";
+import type { KimaiTimesheet, NewTimesheet } from "./kimai";
+import { splitKimaiDate, type PlannedEntry } from "./sync";
+import { AUTOFILL_TAG, type DraftEntry, type Source } from "./types";
+
+/**
+ * Une entrée réellement envoyée à Kimai : tout le temps d'un jour sur un même projet + activité.
+ * La vue hebdomadaire de Kimai fait une ligne par (projet, activité, description) : regrouper et
+ * laisser la description vide (par défaut) donne une seule ligne par projet + activité.
+ */
+export interface BatchEntry {
+  key: string;
+  date: string;
+  start: string;
+  durationMinutes: number;
+  kimaiProjectId: number;
+  kimaiActivityId: number;
+  /** Libellés d'origine (issues, réunions…), pour le récapitulatif et la description détaillée. */
+  labels: string[];
+  sources: Source[];
+  /** Entrées du brouillon regroupées ici. */
+  entryIds: string[];
+  payload: NewTimesheet;
+}
+
+/**
+ * Regroupe les entrées à envoyer par jour + projet + activité. Les blocs d'un jour sont posés
+ * bout à bout à partir de la première heure de début du jour (ordre d'apparition), sans chevauchement.
+ * Description vide par défaut ; avec `includeDetail`, la liste des libellés.
+ */
+export function buildSendBatch(toSend: PlannedEntry[], opts: { includeDetail?: boolean } = {}): BatchEntry[] {
+  const byDay = new Map<string, DraftEntry[]>();
+  for (const p of toSend) {
+    if (p.status !== "to_send") continue;
+    const list = byDay.get(p.entry.date) ?? [];
+    list.push(p.entry);
+    byDay.set(p.entry.date, list);
+  }
+  const out: BatchEntry[] = [];
+  for (const date of [...byDay.keys()].sort()) {
+    const entries = byDay.get(date)!.sort((a, b) => a.start.localeCompare(b.start));
+    const groups = new Map<string, DraftEntry[]>();
+    for (const e of entries) {
+      const k = `${e.kimaiProjectId}|${e.kimaiActivityId}`;
+      groups.set(k, [...(groups.get(k) ?? []), e]);
+    }
+    let cursor = timeToMinutes(entries[0].start);
+    for (const [k, list] of groups) {
+      const durationMinutes = list.reduce((s, e) => s + e.durationMinutes, 0);
+      const labels = [...new Set(list.map((e) => e.label))];
+      const start = minutesToTime(cursor);
+      const end = minutesToTime(Math.min(cursor + durationMinutes, 24 * 60 - 1));
+      const first = list[0];
+      out.push({
+        key: `${date}|${k}`,
+        date,
+        start,
+        durationMinutes,
+        kimaiProjectId: first.kimaiProjectId!,
+        kimaiActivityId: first.kimaiActivityId!,
+        labels,
+        sources: [...new Set(list.map((e) => e.source))],
+        entryIds: list.map((e) => e.id),
+        payload: {
+          begin: `${date}T${start}:00`,
+          end: `${date}T${end}:00`,
+          project: first.kimaiProjectId!,
+          activity: first.kimaiActivityId!,
+          description: opts.includeDetail ? labels.join(" · ").slice(0, 500) : "",
+          tags: AUTOFILL_TAG,
+        },
+      });
+      cursor += durationMinutes;
+    }
+  }
+  return out;
+}
+
+/**
+ * Diagnostic en lecture seule : lignes fragmentées déjà dans Kimai (plusieurs entrées le même jour
+ * sur le même projet + activité, ou descriptions différentes pour un même projet + activité).
+ */
+export function fragmentedInKimai(existing: KimaiTimesheet[]): { date: string; project: number; activity: number; count: number }[] {
+  const m = new Map<string, { date: string; project: number; activity: number; count: number }>();
+  for (const t of existing) {
+    const { date } = splitKimaiDate(t.begin);
+    const k = `${date}|${t.project}|${t.activity}`;
+    const e = m.get(k) ?? { date, project: t.project, activity: t.activity, count: 0 };
+    e.count++;
+    m.set(k, e);
+  }
+  return [...m.values()].filter((e) => e.count > 1).sort((a, b) => a.date.localeCompare(b.date));
+}

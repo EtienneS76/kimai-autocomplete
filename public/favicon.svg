@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>KimAI AutoComplete</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2F81F7"/>
+      <stop offset="0.55" stop-color="#0969DA"/>
+      <stop offset="1" stop-color="#0550AE"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.18"/>
+      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <!-- Carré arrondi (marges façon icône macOS) -->
+  <rect x="100" y="100" width="824" height="824" rx="190" fill="url(#bg)"/>
+  <rect x="100" y="100" width="824" height="824" rx="190" fill="url(#shine)"/>
+  <!-- Liseré clair interne -->
+  <rect x="112" y="112" width="800" height="800" rx="178" fill="none" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="8"/>
+  <!-- Cadran -->
+  <circle cx="478" cy="556" r="236" fill="none" stroke="#FBF3E6" stroke-width="60"/>
+  <!-- Aiguilles : la grande dessine une coche « complété » -->
+  <path d="M478 430 V556 L566 616" fill="none" stroke="#FBF3E6" stroke-width="54" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Étincelles d'auto-complétion -->
+  <path d="M752 196 C763 266 781 284 851 295 C781 306 763 324 752 394 C741 324 723 306 653 295 C723 284 741 266 752 196 Z" fill="#FBF3E6"/>
+  <path d="M846 410 C851 440 859 448 889 453 C859 458 851 466 846 496 C841 466 833 458 803 453 C833 448 841 440 846 410 Z" fill="#FBF3E6" opacity="0.85"/>
+</svg>

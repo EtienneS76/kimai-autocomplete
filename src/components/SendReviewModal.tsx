@@ -1,0 +1,218 @@
+import { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
+import { formatDuration, formatShortDuration, longDayLabel, minutesToTime, timeToMinutes } from "../lib/dates";
+import { plural } from "../lib/plural";
+import type { BatchEntry } from "../lib/sendBatch";
+import type { PlannedEntry } from "../lib/sync";
+import SourceIcon, { SOURCE_LABEL } from "./SourceIcon";
+
+export type SendResult = { id: string; ok: boolean; message?: string };
+
+/**
+ * Récapitulatif avant envoi vers Kimai : il montre exactement ce qui sera créé (une entrée par
+ * jour + projet + activité). Rien n'est envoyé tant que l'utilisateur n'a pas cliqué sur
+ * « Confirmer l'envoi » : la modale n'appelle `onConfirm` qu'à ce clic. Les entrées incomplètes
+ * sont listées à part et ne sont pas envoyées.
+ */
+export default function SendReviewModal({
+  batch,
+  incomplete,
+  fragments,
+  labelFor,
+  sending,
+  results,
+  onConfirm,
+  onClose,
+}: {
+  batch: BatchEntry[];
+  incomplete: PlannedEntry[];
+  /** Nombre de lignes déjà fragmentées dans Kimai cette semaine (diagnostic, lecture seule). */
+  fragments: number;
+  labelFor: (p?: number, a?: number) => string;
+  sending: boolean;
+  /** Résultat du dernier envoi (affiché dans la modale). */
+  results: SendResult[] | null;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  const dialog = useRef<HTMLDivElement>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    returnFocus.current = document.activeElement as HTMLElement | null;
+    requestAnimationFrame(() => dialog.current?.querySelector<HTMLElement>(".modal-close")?.focus());
+    return () => returnFocus.current?.focus?.();
+  }, []);
+
+  const total = batch.reduce((s, b) => s + b.durationMinutes, 0);
+  const dayCount = new Set(batch.map((b) => b.date)).size;
+  const days = [...new Set([...batch.map((b) => b.date), ...incomplete.map((p) => p.entry.date)])].sort();
+  const failed = results?.filter((x) => !x.ok) ?? [];
+  const okCount = (results?.length ?? 0) - failed.length;
+  const entryOf = (key: string) => batch.find((b) => b.key === key);
+
+  return createPortal(
+    <div className="modal-overlay picker-overlay" onMouseDown={(e) => e.target === e.currentTarget && !sending && onClose()}>
+      <div
+        ref={dialog}
+        className="modal send-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="send-modal-title"
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && !sending) {
+            e.preventDefault();
+            onClose();
+            return;
+          }
+          if (e.key !== "Tab") return;
+          const items = [...e.currentTarget.querySelectorAll<HTMLElement>("button:not([disabled])")];
+          const first = items[0];
+          const last = items[items.length - 1];
+          if (e.shiftKey && document.activeElement === first) {
+            e.preventDefault();
+            last?.focus();
+          } else if (!e.shiftKey && document.activeElement === last) {
+            e.preventDefault();
+            first?.focus();
+          }
+        }}
+      >
+        <header className="modal-head send-head">
+          <div className="contrib-head-text">
+            <h2 id="send-modal-title">Envoyer vers Kimai</h2>
+            <span className="contrib-sub">
+              {results
+                ? "Résultat de l'envoi"
+                : `${plural(batch.length, "entrée", "entrées")} sur ${plural(dayCount, "jour", "jours")}, ${formatDuration(total)}`}
+            </span>
+          </div>
+          <button className="icon-button modal-close" aria-label="Fermer" title="Fermer (Échap)" onClick={onClose} disabled={sending}>
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
+              <path d="M4 4l8 8M12 4l-8 8" />
+            </svg>
+          </button>
+        </header>
+
+        <div className="send-body">
+          {results ? (
+            <div className={`send-result ${failed.length ? "has-errors" : "all-ok"}`}>
+              <p>
+                {plural(okCount, "entrée créée", "entrées créées")} dans Kimai
+                {failed.length ? `, ${failed.length} en échec :` : "."}
+              </p>
+              {failed.length > 0 && (
+                <ul>
+                  {failed.map((f) => {
+                    const b = entryOf(f.id);
+                    return (
+                      <li key={f.id}>
+                        <strong>
+                          {b ? `${longDayLabel(b.date)} · ${labelFor(b.kimaiProjectId, b.kimaiActivityId)}` : f.id}
+                        </strong>
+                        <span>{f.message}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          ) : (
+            <>
+              <p className="send-info">
+                Une entrée par jour et par projet + activité : Kimai affichera une seule ligne par projet + activité. Ce qui
+                existe déjà dans Kimai pour un même jour + projet + activité n'est pas renvoyé.
+              </p>
+              {fragments > 0 && (
+                <p className="send-note">
+                  Kimai contient déjà {plural(fragments, "ligne fragmentée", "lignes fragmentées")} cette semaine (plusieurs
+                  entrées le même jour sur le même projet + activité). L'appli ne les modifie pas : regroupe-les si besoin
+                  directement dans Kimai.
+                </p>
+              )}
+              {incomplete.length > 0 && (
+                <p className="send-note">
+                  {plural(incomplete.length, "entrée incomplète", "entrées incomplètes")} (sans projet ou activité) ne
+                  {incomplete.length > 1 ? " seront" : " sera"} pas envoyée{incomplete.length > 1 ? "s" : ""}.
+                </p>
+              )}
+              {days.map((date) => {
+                const rows = batch.filter((b) => b.date === date);
+                const todo = incomplete.filter((p) => p.entry.date === date);
+                return (
+                  <section key={date} className="send-day">
+                    <h3>
+                      {longDayLabel(date)}
+                      <span className="contrib-count">{formatShortDuration(rows.reduce((s, b) => s + b.durationMinutes, 0))}</span>
+                    </h3>
+                    <ul>
+                      {rows.map((b) => {
+                        const dest = labelFor(b.kimaiProjectId, b.kimaiActivityId);
+                        return (
+                          <li key={b.key} className="send-row">
+                            <span className={`send-src src-${b.sources[0]}`} title={b.sources.map((s) => SOURCE_LABEL[s]).join(", ")}>
+                              <SourceIcon source={b.sources[0]} />
+                            </span>
+                            <span className="send-time">
+                              {b.start} – {minutesToTime(timeToMinutes(b.start) + b.durationMinutes)}
+                              <span className="send-dur">{formatShortDuration(b.durationMinutes)}</span>
+                            </span>
+                            <span className="send-text">
+                              <span className="send-title" title={dest}>
+                                {dest}
+                              </span>
+                              <span className="send-dest" title={b.labels.join("\n")}>
+                                {b.labels.length > 1 ? `${b.labels.length} éléments : ` : ""}
+                                {b.labels.join(" · ")}
+                              </span>
+                            </span>
+                          </li>
+                        );
+                      })}
+                      {todo.map((p) => (
+                        <li key={p.entry.id} className="send-row excluded">
+                          <span className={`send-src src-${p.entry.source}`} title={SOURCE_LABEL[p.entry.source]}>
+                            <SourceIcon source={p.entry.source} />
+                          </span>
+                          <span className="send-time">
+                            {p.entry.start}
+                            <span className="send-dur">{formatShortDuration(p.entry.durationMinutes)}</span>
+                          </span>
+                          <span className="send-text">
+                            <span className="send-title" title={p.entry.label}>
+                              {p.entry.label}
+                            </span>
+                            <span className="send-dest">À définir : non envoyée</span>
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                );
+              })}
+              {batch.length === 0 && <p className="hint">Rien à envoyer pour les jours sélectionnés.</p>}
+            </>
+          )}
+        </div>
+
+        <footer className="send-foot">
+          {results ? (
+            <button className="primary" onClick={onClose}>
+              Fermer
+            </button>
+          ) : (
+            <>
+              <button onClick={onClose} disabled={sending}>
+                Annuler
+              </button>
+              <button className="primary" onClick={onConfirm} disabled={sending || batch.length === 0}>
+                {sending ? "Envoi…" : `Confirmer l'envoi (${batch.length})`}
+              </button>
+            </>
+          )}
+        </footer>
+      </div>
+    </div>,
+    document.body,
+  );
+}

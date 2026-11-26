@@ -1,0 +1,45 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "KimAI AutoComplete",
+  "version": "0.0.0",
+  "identifier": "com.etienne.kimaiautocomplete",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "KimAI AutoComplete",
+        "width": 1200,
+        "height": 800,
+        "minWidth": 760,
+        "minHeight": 600
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDFBNUU4MEYzNzg4RDEwRjcKUldUM0VJMTQ4NEJlR3FSM1hxRWJkSXc4TFEzTUl4Y3ZNRHdYU01TYjhrbkZpeUx2Rm1IMVpDSkoK",
+      "endpoints": [
+        "https://github.com/EtienneS76/kimai-autocomplete/releases/latest/download/latest.json"
+      ]
+    }
+  }
+}

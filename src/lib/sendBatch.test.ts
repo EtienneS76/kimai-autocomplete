@@ -1,0 +1,71 @@
+import { describe, expect, it } from "vitest";
+import { buildSendBatch, fragmentedInKimai } from "./sendBatch";
+import { planWeek } from "./sync";
+import type { DraftEntry } from "./types";
+import type { KimaiTimesheet } from "./kimai";
+
+const d = (o: Partial<DraftEntry>): DraftEntry => ({
+  id: Math.random().toString(36),
+  date: "2026-11-23",
+  start: "09:00",
+  durationMinutes: 30,
+  label: "x",
+  source: "github",
+  kimaiProjectId: 1,
+  kimaiActivityId: 2,
+  ...o,
+});
+
+describe("envoi regroupé vers Kimai", () => {
+  const drafts = [
+    d({ id: "daily", start: "09:30", label: "Daily", source: "calendar", kimaiProjectId: 9, kimaiActivityId: 5 }),
+    d({ id: "a", start: "09:00", durationMinutes: 30, label: "#1 A" }),
+    d({ id: "b", start: "10:00", durationMinutes: 90, label: "#2 B" }),
+    d({ id: "c", start: "14:00", durationMinutes: 60, label: "#1 A" }),
+    d({ id: "next", date: "2026-11-24", start: "09:00", durationMinutes: 60, label: "#3" }),
+  ];
+
+  it("une entrée par jour + projet + activité, durées additionnées, sans chevauchement", () => {
+    const batch = buildSendBatch(planWeek(drafts, []));
+    expect(batch.map((b) => `${b.date} ${b.kimaiProjectId}/${b.kimaiActivityId} ${b.start} ${b.durationMinutes}`)).toEqual([
+      "2026-11-23 1/2 09:00 180",
+      "2026-11-23 9/5 12:00 30",
+      "2026-11-24 1/2 09:00 60",
+    ]);
+    expect(batch[0].payload).toMatchObject({ begin: "2026-11-23T09:00:00", end: "2026-11-23T12:00:00" });
+    expect(batch[0].entryIds.sort()).toEqual(["a", "b", "c"]);
+  });
+
+  it("description vide par défaut (une seule ligne dans la vue hebdo de Kimai), détail en option", () => {
+    expect(buildSendBatch(planWeek(drafts, []))[0].payload.description).toBe("");
+    expect(buildSendBatch(planWeek(drafts, []), { includeDetail: true })[0].payload.description).toBe("#1 A · #2 B");
+  });
+
+  it("idempotence : rien n'est renvoyé si Kimai a déjà ce jour + projet + activité", () => {
+    const existing: KimaiTimesheet[] = [
+      { id: 1, begin: "2026-11-23T09:00:00+0100", end: "2026-11-23T12:00:00+0100", duration: 10800, project: 1, activity: 2, tags: [] },
+    ];
+    const plan = planWeek(drafts, existing);
+    expect(plan.filter((p) => p.status === "already_in_kimai").map((p) => p.entry.id).sort()).toEqual(["a", "b", "c"]);
+    const batch = buildSendBatch(plan);
+    expect(batch.map((b) => b.key)).toEqual(["2026-11-23|9|5", "2026-11-24|1|2"]);
+  });
+
+  it("le récapitulatif affiche exactement ce qui est envoyé (payload)", () => {
+    const batch = buildSendBatch(planWeek(drafts, []));
+    for (const b of batch) {
+      expect(b.payload.begin.slice(0, 10)).toBe(b.date);
+      expect(b.payload.begin.slice(11, 16)).toBe(b.start);
+      expect(b.payload.project).toBe(b.kimaiProjectId);
+    }
+  });
+
+  it("diagnostic : lignes fragmentées déjà dans Kimai", () => {
+    const existing: KimaiTimesheet[] = [
+      { id: 1, begin: "2026-11-23T09:00:00+0100", end: null, duration: 1800, project: 1, activity: 2, tags: [] },
+      { id: 2, begin: "2026-11-23T10:00:00+0100", end: null, duration: 1800, project: 1, activity: 2, tags: [] },
+      { id: 3, begin: "2026-11-24T10:00:00+0100", end: null, duration: 1800, project: 1, activity: 2, tags: [] },
+    ];
+    expect(fragmentedInKimai(existing)).toEqual([{ date: "2026-11-23", project: 1, activity: 2, count: 2 }]);
+  });
+});
