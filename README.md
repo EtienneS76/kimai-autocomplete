@@ -25,7 +25,7 @@ Les réglages et les tokens sont stockés localement sur l'appareil (store de l'
 
 ## Développement
 
-Prérequis : Node.js 20+, Rust (https://rustup.rs) et les
+Prérequis : Node.js 22+, Rust (https://rustup.rs) et les
 [prérequis Tauri](https://tauri.app/start/prerequisites/) de ton OS.
 
 ```bash
