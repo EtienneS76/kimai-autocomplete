@@ -62,20 +62,21 @@ describe("applyAbsences", () => {
 });
 
 describe("findDefaultAbsence", () => {
-  it("trouve le projet Interne et l'activité Congés/Absences sans tenir compte de la casse ni des accents", () => {
+  it("trouve le projet Absence et l'activité Congés/Absences sans tenir compte de la casse ni des accents", () => {
     const ref: Referential = {
       syncedAt: "",
       customers: [],
       projects: [
         { id: 1, name: "[FY27] Paie", customer: 1 },
         { id: 7, name: "INTERNE (transfert de competences, onboarding, recrutement, meeting…)", customer: 1 },
+        { id: 8, name: "absence", customer: 1 },
       ],
       activities: [
         { id: 3, name: "Développement", project: null },
         { id: 9, name: "congés/absences", project: null },
       ],
     };
-    expect(findDefaultAbsence(ref)).toEqual({ projectId: 7, activityId: 9 });
+    expect(findDefaultAbsence(ref)).toEqual({ projectId: 8, activityId: 9 });
     expect(findDefaultAbsence({ ...ref, projects: [], activities: [] })).toEqual({});
   });
 });

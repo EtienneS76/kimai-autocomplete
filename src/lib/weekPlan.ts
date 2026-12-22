@@ -4,9 +4,9 @@ import type { CalendarEvent } from "./calendar";
 import { calendarDrafts, type CalendarOverrides, type CalendarRule } from "./calendarRules";
 import { fromIsoDate, isoWeekday, toIsoDate, weekDates } from "./dates";
 import type { KimaiTimesheet } from "./kimai";
-import { expandPatterns } from "./patterns";
+import { expandFills, expandPatterns } from "./patterns";
 import { splitKimaiDate } from "./sync";
-import type { DraftEntry, Pattern, Settings } from "./types";
+import type { DraftEntry, ManualFill, Pattern, Settings } from "./types";
 
 /** Brouillon hors GitHub : patterns + réunions d'agenda, puis absences. */
 export function baseDrafts(input: {
@@ -18,6 +18,8 @@ export function baseDrafts(input: {
   ignoredEvents: string[];
   absences: string[];
   calendarOverrides?: CalendarOverrides;
+  existing?: KimaiTimesheet[];
+  manualFills?: ManualFill[];
 }): { drafts: DraftEntry[]; patternDrafts: DraftEntry[]; calendar: ReturnType<typeof calendarDrafts> } {
   const { monday, settings } = input;
   const patternDrafts = expandPatterns(input.patterns, monday, settings.workDays);
@@ -35,7 +37,22 @@ export function baseDrafts(input: {
     settings,
     weekDates(monday).map(toIsoDate),
   );
-  return { drafts, patternDrafts, calendar };
+  const fillDrafts = expandFills(
+    input.patterns,
+    input.manualFills ?? [],
+    monday,
+    settings.workDays,
+    Math.round(settings.dailyTargetHours * 60),
+    busyFrom(input.existing ?? [], drafts),
+    input.absences,
+  );
+  return {
+    drafts: [...drafts, ...fillDrafts].sort((a, b) =>
+      (a.date + a.start).localeCompare(b.date + b.start),
+    ),
+    patternDrafts,
+    calendar,
+  };
 }
 
 /** Créneaux occupés : entrées déjà dans Kimai + brouillon (patterns, réunions, absences). */

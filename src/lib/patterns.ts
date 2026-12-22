@@ -1,5 +1,6 @@
-import { isoWeekday, toIsoDate, weekDates } from "./dates";
-import type { DraftEntry, IsoWeekday, Pattern } from "./types";
+import { minutesToTime, timeToMinutes, isoWeekday, toIsoDate, weekDates } from "./dates";
+import { freeSlots, type Busy } from "./allocation";
+import type { DraftEntry, IsoWeekday, ManualFill, Pattern } from "./types";
 
 /** Développe les patterns actifs en entrées pour la semaine commençant à `monday`. */
 export function expandPatterns(
@@ -13,7 +14,7 @@ export function expandPatterns(
     if (!workDays.includes(wd)) continue;
     const date = toIsoDate(day);
     for (const p of patterns) {
-      if (!p.enabled || !p.days.includes(wd)) continue;
+      if (!p.enabled || p.mode === "fill" || !p.days.includes(wd)) continue;
       entries.push({
         id: `pattern:${p.id}:${date}`,
         date,
@@ -27,6 +28,100 @@ export function expandPatterns(
     }
   }
   return entries.sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+}
+
+interface FillRequest {
+  id: string;
+  date: string;
+  start: string;
+  label: string;
+  source: DraftEntry["source"];
+  kimaiProjectId?: number;
+  kimaiActivityId?: number;
+}
+
+/** Minutes réellement occupées dans la journée (les chevauchements ne comptent qu'une fois). */
+function occupiedMinutes(date: string, busy: Busy[]): number {
+  return 24 * 60 - freeSlots(date, busy, 0, 24 * 60).reduce((sum, [a, b]) => sum + b - a, 0);
+}
+
+/**
+ * Développe les compléments dynamiques après les autres entrées.
+ * Plusieurs compléments sur un même jour se partagent exactement le temps restant.
+ */
+export function expandFills(
+  patterns: Pattern[],
+  manualFills: ManualFill[],
+  monday: Date,
+  workDays: IsoWeekday[],
+  targetMinutes: number,
+  busy: Busy[],
+  absences: readonly string[] = [],
+): DraftEntry[] {
+  const requests: FillRequest[] = [];
+  for (const day of weekDates(monday)) {
+    const wd = isoWeekday(day);
+    if (!workDays.includes(wd)) continue;
+    const date = toIsoDate(day);
+    if (absences.includes(date)) continue;
+    for (const p of patterns) {
+      if (!p.enabled || p.mode !== "fill" || !p.days.includes(wd)) continue;
+      requests.push({
+        id: `pattern:${p.id}:${date}`,
+        date,
+        start: p.start,
+        label: p.label,
+        source: "pattern",
+        kimaiProjectId: p.kimaiProjectId,
+        kimaiActivityId: p.kimaiActivityId,
+      });
+    }
+    requests.push(
+      ...manualFills
+        .filter((f) => f.date === date)
+        .map((f): FillRequest => ({ ...f, source: "manual" })),
+    );
+  }
+
+  const placed: DraftEntry[] = [];
+  for (const date of [...new Set(requests.map((r) => r.date))].sort()) {
+    const dayRequests = requests.filter((r) => r.date === date);
+    const remaining = Math.max(0, targetMinutes - occupiedMinutes(date, busy));
+    if (remaining === 0) continue;
+    const baseShare = Math.floor(remaining / dayRequests.length);
+    let left = remaining % dayRequests.length;
+    const dayBusy = busy.filter((b) => b.date === date);
+
+    dayRequests.forEach((request) => {
+      const share = baseShare + (left-- > 0 ? 1 : 0);
+      if (share <= 0) return;
+      const preferred = timeToMinutes(request.start);
+      let slots = [
+        ...freeSlots(date, dayBusy, preferred, 24 * 60),
+        ...freeSlots(date, dayBusy, 0, preferred),
+      ];
+      let need = share;
+      let part = 0;
+      while (need > 0 && slots.length) {
+        const [start, end] = slots.shift()!;
+        const minutes = Math.min(need, end - start);
+        placed.push({
+          id: `${request.id}:${part++}`,
+          date,
+          start: minutesToTime(start),
+          durationMinutes: minutes,
+          label: request.label,
+          source: request.source,
+          kimaiProjectId: request.kimaiProjectId,
+          kimaiActivityId: request.kimaiActivityId,
+        });
+        const added = { date, start: minutesToTime(start), durationMinutes: minutes };
+        dayBusy.push(added);
+        need -= minutes;
+      }
+    });
+  }
+  return placed.sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
 }
 
 /** Aucun pattern par défaut : chacun crée les siens (créneaux répétés absents de l'agenda). */

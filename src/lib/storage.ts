@@ -4,7 +4,7 @@ import type { GithubMapping, IssueOverrides } from "./allocation";
 import type { EntryOverrides, SendChoices } from "./planning";
 import type { CalendarOverrides, CalendarRule } from "./calendarRules";
 import type { ProjectGroupFilter, Referential } from "./referential";
-import { DEFAULT_SETTINGS, type Pattern, type Settings } from "./types";
+import { DEFAULT_SETTINGS, type ManualFill, type Pattern, type Settings } from "./types";
 
 // Stockage local (fichier JSON dans le dossier de données de l'appli).
 // À terme, les tokens passeront dans le trousseau du système.
@@ -30,6 +30,14 @@ export async function loadPatterns(): Promise<Pattern[]> {
 
 export async function savePatterns(patterns: Pattern[]): Promise<void> {
   await (await store()).set("patterns", patterns);
+}
+
+export async function loadManualFills(): Promise<ManualFill[]> {
+  return (await (await store()).get<ManualFill[]>("manualFills")) ?? [];
+}
+
+export async function saveManualFills(fills: ManualFill[]): Promise<void> {
+  await (await store()).set("manualFills", fills);
 }
 
 export async function loadReferential(): Promise<Referential | null> {

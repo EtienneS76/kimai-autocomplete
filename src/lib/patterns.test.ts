@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PATTERNS, expandPatterns, weekdaysOnly } from "./patterns";
+import { DEFAULT_PATTERNS, expandFills, expandPatterns, weekdaysOnly } from "./patterns";
 import type { Pattern } from "./types";
 
 // Jeu d'essai (il n'y a plus de patterns par défaut).
@@ -35,9 +35,58 @@ describe("expandPatterns", () => {
     expect(entries.every((e) => e.label === "Daily")).toBe(true);
   });
 
+  it("laisse les patterns de remplissage au calcul dynamique", () => {
+    const fill: Pattern = { ...SAMPLE[0], id: "fill", mode: "fill" };
+    expect(expandPatterns([fill], monday, [1, 2, 3, 4, 5])).toEqual([]);
+  });
+
   it("startOfWeek renvoie le lundi", () => {
     expect(startOfWeek(new Date(2026, 10, 29)).getDate()).toBe(23); // dimanche → lundi 23
     expect(startOfWeek(new Date(2026, 10, 23)).getDate()).toBe(23);
+  });
+});
+
+describe("expandFills", () => {
+  const monday = new Date(2026, 10, 23);
+  const fill: Pattern = {
+    id: "rest",
+    label: "Temps restant",
+    days: [1, 2, 3, 4, 5],
+    start: "09:00",
+    durationMinutes: 0,
+    mode: "fill",
+    enabled: true,
+    kimaiProjectId: 12,
+    kimaiActivityId: 34,
+  };
+
+  it("couvre la cible puis diminue quand une autre entrée est ajoutée", () => {
+    const empty = expandFills([fill], [], monday, [1], 450, []);
+    expect(empty.reduce((sum, e) => sum + e.durationMinutes, 0)).toBe(450);
+
+    const withMeeting = expandFills(
+      [fill],
+      [],
+      monday,
+      [1],
+      450,
+      [{ date: "2026-11-23", start: "09:30", durationMinutes: 90 }],
+    );
+    expect(withMeeting.reduce((sum, e) => sum + e.durationMinutes, 0)).toBe(360);
+    expect(withMeeting.every((e) => e.kimaiProjectId === 12 && e.kimaiActivityId === 34)).toBe(true);
+  });
+
+  it("partage le reste entre plusieurs compléments et ignore les absences", () => {
+    const manual = {
+      id: "manual-fill:one",
+      date: "2026-11-23",
+      start: "09:00",
+      label: "Complément du jour",
+    };
+    const entries = expandFills([fill], [manual], monday, [1], 451, []);
+    expect(entries.filter((e) => e.date === "2026-11-23")).toHaveLength(2);
+    expect(entries.reduce((sum, e) => sum + e.durationMinutes, 0)).toBe(451);
+    expect(expandFills([fill], [manual], monday, [1], 450, [], ["2026-11-23"])).toEqual([]);
   });
 });
 

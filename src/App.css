@@ -2537,6 +2537,7 @@ button.contrib-item:hover, button.contrib-item:focus-visible { border-radius: 6p
 .plan-complete-label { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--ok); }
 .plan-complete-edit { height: 28px; padding: 0 12px; font-size: 12px; border-radius: 6px; background: var(--surface); border: 1px solid var(--border); }
 .plan-complete-edit:hover { background: var(--hover); }
+.plan-complete-actions { display: inline-flex; align-items: center; gap: 8px; }
 @media (prefers-reduced-motion: no-preference) {
   .plan-col-body { transition: filter 0.2s ease, opacity 0.2s ease; }
 }
@@ -2623,6 +2624,18 @@ button.contrib-item:hover, button.contrib-item:focus-visible { border-radius: 6p
 .plan-bar-seg.todefine { background: var(--p-unset); }
 .plan-time-legend i.todefine { background: var(--p-unset); }
 .plan-time-state.warn { color: var(--warn); }
+.plan-time-actions { display: flex; justify-content: flex-end; }
+.plan-fill-button {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--accent) !important;
+  background: var(--accent-soft) !important;
+  color: var(--accent-text);
+  font-size: 12px;
+  font-weight: 500;
+}
+.plan-fill-button:hover { border-color: var(--accent-strong) !important; background: var(--accent-faint) !important; }
 
 /* Récapitulatif : légende de la barre = filtres du jour */
 .plan-time-legend { gap: 6px; flex-wrap: wrap; }
@@ -2752,6 +2765,9 @@ button.contrib-item:hover, button.contrib-item:focus-visible { border-radius: 6p
   font-size: 13px;
 }
 .plan-complete.in-kimai .plan-complete-label { color: var(--ok); }
+
+table.patterns td .pattern-duration { margin-top: 6px; }
+.pattern-fill-hint { display: block; margin-top: 6px; color: var(--text-muted); font-size: 12px; }
 
 /* Rapport : journée déjà remplie dans Kimai — état vide centré */
 .day-cards .day-card.filled { display: flex; flex-direction: column; }

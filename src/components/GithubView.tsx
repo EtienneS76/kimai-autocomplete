@@ -40,7 +40,7 @@ import {
   type Referential,
 } from '../lib/referential'
 import { weekRange } from '../lib/sync'
-import type { Pattern, Settings } from '../lib/types'
+import type { ManualFill, Pattern, Settings } from '../lib/types'
 import {
   agendaKey,
   githubKey,
@@ -96,6 +96,7 @@ interface Props {
   issueOverrides: IssueOverrides
   onIssueOverrides: (o: IssueOverrides) => void
   patterns: Pattern[]
+  manualFills: ManualFill[]
   calendarRules: CalendarRule[]
   ignoredEvents: string[]
   calendarOverrides: CalendarOverrides
@@ -504,6 +505,8 @@ export default function GithubView(props: Props) {
       ignoredEvents: props.ignoredEvents,
       calendarOverrides: props.calendarOverrides,
       absences: props.absences,
+      existing,
+      manualFills: props.manualFills,
     })
     return allocateGithubDetailed({
       days: githubDays(monday, settings, props.absences),
@@ -526,6 +529,7 @@ export default function GithubView(props: Props) {
     props.ignoredEvents,
     props.calendarOverrides,
     props.absences,
+    props.manualFills,
     existing,
     mapping,
     issueOverrides,

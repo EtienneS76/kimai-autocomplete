@@ -6,10 +6,17 @@ export const ABSENCE_START = "09:00";
 export const ABSENCE_LABEL = "Absence";
 
 /** Début des noms du projet et de l'activité d'absence par défaut (casse et accents ignorés). */
-export const DEFAULT_ABSENCE_PROJECT = "Interne (transfert de compétences, onboarding, recrutement";
+export const DEFAULT_ABSENCE_PROJECT = "Absence";
+export const PREVIOUS_DEFAULT_ABSENCE_PROJECT = "Interne (transfert de compétences, onboarding, recrutement";
 export const DEFAULT_ABSENCE_ACTIVITY = "Congés/Absences";
 
 export const absenceDraftId = (date: string) => `absence:${date}`;
+
+export function isPreviousDefaultAbsenceProject(name: string): boolean {
+  return normalizeText(name).startsWith(
+    normalizeText(PREVIOUS_DEFAULT_ABSENCE_PROJECT),
+  );
+}
 
 /** Projet et activité d'absence par défaut trouvés dans le référentiel (undefined si absents). */
 export function findDefaultAbsence(ref: Referential): {

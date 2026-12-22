@@ -11,9 +11,19 @@ export interface Pattern {
   /** Heure de début au format HH:mm. */
   start: string;
   durationMinutes: number;
+  /** "fill" adapte la durée au temps restant jusqu'à la cible quotidienne. */
+  mode?: "fixed" | "fill";
   enabled: boolean;
   kimaiProjectId?: number;
   kimaiActivityId?: number;
+}
+
+/** Complément ponctuel d'une journée, recalculé jusqu'à l'envoi dans Kimai. */
+export interface ManualFill {
+  id: string;
+  date: string;
+  start: string;
+  label: string;
 }
 
 /** Une entrée proposée pour la semaine, avant envoi à Kimai. */

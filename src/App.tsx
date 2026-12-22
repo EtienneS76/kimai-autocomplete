@@ -15,7 +15,10 @@ import SettingsModal, {
   type SettingsCategory,
 } from './components/SettingsModal'
 import { PickerPrefsContext, type PickerPrefs } from './components/PickerPrefs'
-import { findDefaultAbsence } from './lib/absences'
+import {
+  findDefaultAbsence,
+  isPreviousDefaultAbsenceProject,
+} from './lib/absences'
 import { startOfWeek, toIsoDate } from './lib/dates'
 import type { GithubMapping, IssueOverrides } from './lib/allocation'
 import {
@@ -26,7 +29,9 @@ import {
   loadGithubMapping,
   loadIssueOverrides,
   loadEntryOverrides,
+  loadManualFills,
   saveEntryOverrides,
+  saveManualFills,
   loadSendChoices,
   saveSendChoices,
   loadPinnedThemes,
@@ -70,7 +75,7 @@ import {
   type ProjectGroupFilter,
   type Referential,
 } from './lib/referential'
-import type { Pattern, Settings } from './lib/types'
+import type { ManualFill, Pattern, Settings } from './lib/types'
 import './App.css'
 
 type Tab = 'week' | 'patterns' | 'agenda' | 'github'
@@ -144,6 +149,7 @@ export default function App() {
   const [pinnedThemes, setPinnedThemes] = useState<string[]>([])
   const [issueOverrides, setIssueOverrides] = useState<IssueOverrides>({})
   const [entryOverrides, setEntryOverrides] = useState<EntryOverrides>({})
+  const [manualFills, setManualFills] = useState<ManualFill[]>([])
   /** Visite guidée : ouverte au premier lancement (aucune clé, jamais vue) ou à la demande. */
   const update = useUpdater()
   const [updateOpen, setUpdateOpen] = useState(false)
@@ -192,6 +198,7 @@ export default function App() {
       loadIssueOverrides(),
       loadCalendarOverrides(),
       loadEntryOverrides(),
+      loadManualFills(),
       loadSendChoices(),
     ]).then(
       ([
@@ -209,9 +216,11 @@ export default function App() {
         overrides,
         calOverrides,
         entryOv,
+        manual,
         sendCh,
       ]) => {
         setEntryOverrides(entryOv)
+        setManualFills(manual)
         setSendChoices(sendCh)
         setCalendarOverrides(calOverrides)
         setIssueOverrides(overrides)
@@ -275,6 +284,7 @@ export default function App() {
         ...Object.values(githubMapping).map((m) => m.kimaiProjectId),
         ...Object.values(issueOverrides).map((m) => m.kimaiProjectId),
         ...Object.values(calendarOverrides).map((m) => m.kimaiProjectId),
+        ...Object.values(entryOverrides).map((m) => m.kimaiProjectId),
         settings?.absenceProjectId,
       ].filter((id): id is number => id !== undefined),
     }),
@@ -288,6 +298,7 @@ export default function App() {
       githubMapping,
       issueOverrides,
       calendarOverrides,
+      entryOverrides,
       settings,
     ],
   )
@@ -390,6 +401,10 @@ export default function App() {
   const updateEntryOverrides = (o: EntryOverrides) => {
     setEntryOverrides(o)
     void saveEntryOverrides(o)
+  }
+  const updateManualFills = (fills: ManualFill[]) => {
+    setManualFills(fills)
+    void saveManualFills(fills)
   }
   const updateIssueOverrides = (o: IssueOverrides) => {
     setIssueOverrides(o)
@@ -516,6 +531,8 @@ export default function App() {
                 onCalendarOverrides={updateCalendarOverrides}
                 entryOverrides={entryOverrides}
                 onEntryOverrides={updateEntryOverrides}
+                manualFills={manualFills}
+                onManualFills={updateManualFills}
                 onNavigate={navigateTo}
               sendChoices={sendChoices[toIsoDate(monday)] ?? {}}
               onSendChoices={(c) => updateSendChoices(toIsoDate(monday), c)}
@@ -527,6 +544,7 @@ export default function App() {
               <PatternsView
                 patterns={patterns}
                 referential={referential}
+                dailyTargetHours={settings.dailyTargetHours}
                 onChange={updatePatterns}
               />
             )}
@@ -556,6 +574,7 @@ export default function App() {
                 issueOverrides={issueOverrides}
                 onIssueOverrides={updateIssueOverrides}
                 patterns={patterns}
+                manualFills={manualFills}
                 calendarRules={calendarRules}
                 ignoredEvents={ignoredEvents}
                 calendarOverrides={calendarOverrides}
@@ -629,10 +648,24 @@ export default function App() {
   )
 }
 
-/** Au premier chargement du référentiel : projet « Interne (…) » et activité « Congés/Absences ». */
+/** Au premier chargement : projet « Absence » et activité « Congés/Absences ». */
 function withDefaultAbsence(s: Settings, r: Referential): Settings {
-  if (s.absenceDefaultsApplied) return s
   const { projectId, activityId } = findDefaultAbsence(r)
+  const previousProject = r.projects.find((p) => p.id === s.absenceProjectId)
+  if (s.absenceDefaultsApplied) {
+    if (
+      projectId !== undefined &&
+      previousProject &&
+      isPreviousDefaultAbsenceProject(previousProject.name)
+    ) {
+      return {
+        ...s,
+        absenceProjectId: projectId,
+        absenceActivityId: s.absenceActivityId ?? activityId,
+      }
+    }
+    return s
+  }
   return {
     ...s,
     absenceProjectId: s.absenceProjectId ?? projectId,

@@ -7,13 +7,14 @@ import type { IsoWeekday, Pattern } from "../lib/types";
 interface Props {
   patterns: Pattern[];
   referential: Referential | null;
+  dailyTargetHours: number;
   onChange: (patterns: Pattern[]) => void;
 }
 
 /** Les patterns ne portent que sur les jours ouvrés, du lundi au vendredi. */
 const WEEKDAYS: IsoWeekday[] = [1, 2, 3, 4, 5];
 
-export default function PatternsView({ patterns, referential, onChange }: Props) {
+export default function PatternsView({ patterns, referential, dailyTargetHours, onChange }: Props) {
   const update = (id: string, patch: Partial<Pattern>) =>
     onChange(patterns.map((p) => (p.id === id ? { ...p, ...patch } : p)));
 
@@ -59,7 +60,7 @@ export default function PatternsView({ patterns, referential, onChange }: Props)
             <th>Libellé</th>
             <th>Jours</th>
             <th>Début</th>
-            <th>Durée (min)</th>
+            <th>Durée</th>
             <th>Projet / activité Kimai</th>
             <th />
           </tr>
@@ -96,13 +97,29 @@ export default function PatternsView({ patterns, referential, onChange }: Props)
                 />
               </td>
               <td>
-                <input
-                  type="number"
-                  min={5}
-                  step={5}
-                  value={p.durationMinutes}
-                  onChange={(e) => update(p.id, { durationMinutes: Number(e.target.value) })}
-                />
+                <select
+                  value={p.mode ?? "fixed"}
+                  onChange={(e) => update(p.id, { mode: e.target.value as Pattern["mode"] })}
+                  aria-label={`Mode du pattern ${p.label}`}
+                >
+                  <option value="fixed">Durée fixe</option>
+                  <option value="fill">Temps restant du jour</option>
+                </select>
+                {p.mode === "fill" ? (
+                  <span className="pattern-fill-hint">
+                    Jusqu'à {dailyTargetHours.toLocaleString("fr-FR")} h
+                  </span>
+                ) : (
+                  <input
+                    className="pattern-duration"
+                    type="number"
+                    min={5}
+                    step={5}
+                    value={p.durationMinutes}
+                    aria-label={`Durée du pattern ${p.label} en minutes`}
+                    onChange={(e) => update(p.id, { durationMinutes: Number(e.target.value) })}
+                  />
+                )}
               </td>
               <td>
                 <ProjectActivityPicker

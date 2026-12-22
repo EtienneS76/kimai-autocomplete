@@ -47,6 +47,7 @@ import {
   missingFields,
   dayMeter,
   editableInPlanning,
+  fillAssignmentId,
   planNavigation,
   type EntryOverrides,
   type Missing,
@@ -59,7 +60,7 @@ import SourceIcon, {
   WarningIcon,
   type PlanSource,
 } from './SourceIcon'
-import type { DraftEntry } from '../lib/types'
+import type { DraftEntry, ManualFill } from '../lib/types'
 import { busyFrom, githubDays } from '../lib/weekPlan'
 import {
   collectGithubWeek,
@@ -74,7 +75,7 @@ import {
 } from '../lib/calendarRules'
 import { loadCalendarWeek } from '../lib/calendarSource'
 import type { KimaiTimesheet } from '../lib/kimai'
-import { expandPatterns } from '../lib/patterns'
+import { expandFills, expandPatterns } from '../lib/patterns'
 import {
   activityLabel,
   projectLabel,
@@ -116,6 +117,8 @@ interface Props {
   /** Projets / activités choisis directement dans le Planning. */
   entryOverrides: EntryOverrides
   onEntryOverrides: (o: EntryOverrides) => void
+  manualFills: ManualFill[]
+  onManualFills: (fills: ManualFill[]) => void
   /** Ouvre la page source d'une entrée GitHub / Agenda (le Planning est un récap). */
   onNavigate: (t: PlanNavigation) => void
   /** Jours cochés / décochés pour l'envoi, pour la semaine affichée (mémorisés). */
@@ -161,6 +164,8 @@ export default function WeekView({
   onCalendarOverrides,
   entryOverrides,
   onEntryOverrides,
+  manualFills,
+  onManualFills,
   onNavigate,
   sendChoices,
   onSendChoices,
@@ -224,6 +229,26 @@ export default function WeekView({
       ),
     [patternDrafts, calendar.drafts, absences, settings, weekIsoDates],
   )
+  const fillDrafts = useMemo(
+    () =>
+      expandFills(
+        patterns,
+        manualFills,
+        monday,
+        settings.workDays,
+        Math.round(settings.dailyTargetHours * 60),
+        busyFrom(existing, drafts),
+        absences,
+      ),
+    [patterns, manualFills, monday, settings, existing, drafts, absences],
+  )
+  const draftsWithFills = useMemo(
+    () =>
+      [...drafts, ...fillDrafts].sort((a, b) =>
+        (a.date + a.start).localeCompare(b.date + b.start),
+      ),
+    [drafts, fillDrafts],
+  )
   const toggleAbsence = (date: string) =>
     onAbsences(
       absences.includes(date)
@@ -236,7 +261,7 @@ export default function WeekView({
     return allocateGithub({
       days: githubDays(monday, settings, absences),
       targetMinutes: Math.round(settings.dailyTargetHours * 60),
-      busy: busyFrom(existing, drafts),
+      busy: busyFrom(existing, draftsWithFills),
       signals: github.signals,
       issues: github.issues,
       mapping: githubMapping,
@@ -254,7 +279,7 @@ export default function WeekView({
   }, [
     github,
     existing,
-    drafts,
+    draftsWithFills,
     monday,
     settings,
     absences,
@@ -263,10 +288,10 @@ export default function WeekView({
   ])
   const allDrafts = useMemo(
     () =>
-      applyEntryOverrides([...drafts, ...githubDrafts], entryOverrides).sort(
+      applyEntryOverrides([...draftsWithFills, ...githubDrafts], entryOverrides).sort(
         (a, b) => (a.date + a.start).localeCompare(b.date + b.start),
       ),
-    [drafts, githubDrafts, entryOverrides],
+    [draftsWithFills, githubDrafts, entryOverrides],
   )
   const plan = useMemo(
     () => planWeek(allDrafts, existing),
@@ -443,6 +468,27 @@ export default function WeekView({
         : 'activity'
     setOpenRequest((r) => ({ key: c.key, target, n: (r?.n ?? 0) + 1 }))
   }
+  const completeDay = (date: string) => {
+    const fill: ManualFill = {
+      id: `manual-fill:${crypto.randomUUID()}`,
+      date,
+      start: '09:00',
+      label: 'Complément du jour',
+    }
+    onManualFills([...manualFills, fill])
+    setOpenRequest((r) => ({
+      key: `${fill.id}:0`,
+      target: 'project',
+      n: (r?.n ?? 0) + 1,
+    }))
+  }
+  const removeManualFill = (draftId: string) => {
+    const id = fillAssignmentId(draftId)
+    onManualFills(manualFills.filter((fill) => fill.id !== id))
+    const next = { ...entryOverrides }
+    delete next[id]
+    onEntryOverrides(next)
+  }
 
   /** Sources masquées (filtre visuel, mémorisé localement) : n'affecte ni totaux, ni barre, ni envoi. */
   const [hiddenSources, setHiddenSources] = useState<SourceFilter[]>(() => {
@@ -546,6 +592,19 @@ export default function WeekView({
       } catch (e) {
         out.push({ id: b.key, ok: false, message: errorText(e) })
       }
+    }
+    const sentIds = new Set(
+      out
+        .filter((result) => result.ok)
+        .flatMap((result) => batch.find((b) => b.key === result.id)?.entryIds ?? [])
+        .map(fillAssignmentId),
+    )
+    if ([...sentIds].some((id) => id.startsWith('manual-fill:'))) {
+      const nextFills = manualFills.filter((fill) => !sentIds.has(fill.id))
+      onManualFills(nextFills)
+      const nextOverrides = { ...entryOverrides }
+      for (const id of sentIds) delete nextOverrides[id]
+      onEntryOverrides(nextOverrides)
     }
     setResults(out)
     setSending(false)
@@ -776,6 +835,17 @@ export default function WeekView({
                             />
                           )}
                         </div>
+                        {!absent && m.remaining > 0 && (
+                          <div className='plan-time-actions'>
+                            <button
+                              type='button'
+                              className='plan-fill-button'
+                              onClick={() => completeDay(date)}
+                            >
+                              Compléter
+                            </button>
+                          </div>
+                        )}
                         {parts.length > 1 && (
                           <div
                             className='plan-time-legend'
@@ -849,6 +919,11 @@ export default function WeekView({
                               }
                             : undefined
                         }
+                        onRemove={
+                          c.draft?.id.startsWith('manual-fill:')
+                            ? () => removeManualFill(c.draft!.id)
+                            : undefined
+                        }
                       />
                     ))}
                   </div>
@@ -872,14 +947,23 @@ export default function WeekView({
                         {veil === 'kimai' ? 'Renseigné sur Kimai' : 'Complété'}
                       </span>
                       {veil === 'kimai' ? (
-                        <button
-                          type='button'
-                          className='plan-complete-edit'
-                          title='Ouvre les temps de ce jour dans Kimai'
-                          onClick={() => void openUrl(kimaiDayUrl(settings.kimaiUrl, date))}
-                        >
-                          Modifier sur Kimai ↗
-                        </button>
+                        <div className='plan-complete-actions'>
+                          <button
+                            type='button'
+                            className='plan-complete-edit'
+                            onClick={() => setUnlocked((u) => [...u, date])}
+                          >
+                            Voir le détail
+                          </button>
+                          <button
+                            type='button'
+                            className='plan-complete-edit'
+                            title='Ouvre les temps de ce jour dans Kimai'
+                            onClick={() => void openUrl(kimaiDayUrl(settings.kimaiUrl, date))}
+                          >
+                            Modifier sur Kimai ↗
+                          </button>
+                        </div>
                       ) : (
                         <button
                           type='button'
@@ -912,6 +996,7 @@ function PlanCard({
   onAssign,
   onNavigate,
   onIgnore,
+  onRemove,
 }: {
   card: Card
   referential: Referential | null
@@ -921,6 +1006,7 @@ function PlanCard({
   onAssign: (projectId?: number, activityId?: number) => void
   onNavigate: () => void
   onIgnore?: () => void
+  onRemove?: () => void
 }) {
   const end = minutesToTime(timeToMinutes(c.start) + c.minutes)
   const locked = c.source === 'kimai'
@@ -973,9 +1059,12 @@ function PlanCard({
             <WarningIcon size={14} />
           </span>
         )}
-        {onIgnore && !linked && (
+        {(onIgnore || onRemove) && !linked && (
           <MenuButton
-            items={[{ label: 'Ignorer cette réunion', onSelect: onIgnore }]}
+            items={[
+              ...(onIgnore ? [{ label: 'Ignorer cette réunion', onSelect: onIgnore }] : []),
+              ...(onRemove ? [{ label: 'Supprimer ce complément', onSelect: onRemove }] : []),
+            ]}
           />
         )}
       </div>

@@ -1,6 +1,12 @@
 import type { PlannedEntry } from "./sync";
 import type { DraftEntry, Source } from "./types";
 
+/** Clé stable d'un complément, commune à tous ses fragments horaires. */
+export const fillAssignmentId = (id: string) =>
+  id.startsWith("manual-fill:") || id.startsWith("pattern:")
+    ? id.replace(/:\d+$/, "")
+    : id;
+
 /** Affectation choisie directement dans le Planning pour une entrée (clé = id du brouillon). */
 export interface EntryAssignment {
   kimaiProjectId?: number;
@@ -12,7 +18,7 @@ export type EntryOverrides = Record<string, EntryAssignment>;
 export function applyEntryOverrides(drafts: DraftEntry[], overrides: EntryOverrides): DraftEntry[] {
   if (!Object.keys(overrides).length) return drafts;
   return drafts.map((d) => {
-    const o = overrides[d.id];
+    const o = overrides[fillAssignmentId(d.id)];
     return o && o.kimaiProjectId !== undefined ? { ...d, kimaiProjectId: o.kimaiProjectId, kimaiActivityId: o.kimaiActivityId } : d;
   });
 }
@@ -42,7 +48,7 @@ export function assignmentTarget(draft: Pick<DraftEntry, "id" | "date" | "source
       if (key !== "a-definir" && key !== "defaut") return { kind: "github-project", project: key };
     }
   }
-  return { kind: "entry", id: draft.id };
+  return { kind: "entry", id: fillAssignmentId(draft.id) };
 }
 
 export type Missing = "project" | "activity";

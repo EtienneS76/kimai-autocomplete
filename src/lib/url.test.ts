@@ -23,7 +23,7 @@ describe("lien Kimai d'un jour", async () => {
   const { kimaiDayUrl } = await import("./url");
   it("part de l'URL configurée et filtre sur le jour", () => {
     expect(kimaiDayUrl("time.exemple.fr/fr/timesheet/", "2026-11-24")).toBe(
-      "https://time.exemple.fr/fr/timesheet/?daterange=24%2F11%2F2026%20-%2024%2F11%2F2026",
+      "https://time.exemple.fr/fr/quick_entry/?date=2026-11-24",
     );
   });
 });
@@ -31,6 +31,6 @@ describe("lien Kimai d'un jour", async () => {
 describe("lien Kimai d'une semaine", async () => {
   const { kimaiWeekUrl } = await import("./url");
   it("page des heures hebdomadaires de la semaine 48", () => {
-    expect(kimaiWeekUrl("http://time.exemple.fr/api", "2026-11-23")).toBe("https://time.exemple.fr/fr/quick_entry/2026-11-23");
+    expect(kimaiWeekUrl("http://time.exemple.fr/api", "2026-11-23")).toBe("https://time.exemple.fr/fr/quick_entry/?date=2026-11-23");
   });
 });

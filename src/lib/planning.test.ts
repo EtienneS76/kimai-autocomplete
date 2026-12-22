@@ -47,6 +47,15 @@ describe("affectation depuis le Planning", () => {
     expect(out[1].kimaiProjectId).toBeUndefined();
   });
 
+  it("partage l'affectation entre les fragments d'un complément", () => {
+    const out = applyEntryOverrides(
+      [draft({ id: "manual-fill:abc:0", source: "manual" }), draft({ id: "manual-fill:abc:1", source: "manual" })],
+      { "manual-fill:abc": { kimaiProjectId: 3, kimaiActivityId: 4 } },
+    );
+    expect(out.every((entry) => entry.kimaiProjectId === 3 && entry.kimaiActivityId === 4)).toBe(true);
+    expect(assignmentTarget(out[0])).toEqual({ kind: "entry", id: "manual-fill:abc" });
+  });
+
   it("enchaîne vers la modale activité après un projet sans activité valable", () => {
     expect(shouldChainToActivity(5, undefined)).toBe(true);
     expect(shouldChainToActivity(5, 7)).toBe(false);
