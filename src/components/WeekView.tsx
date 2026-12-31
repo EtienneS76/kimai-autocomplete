@@ -3,7 +3,7 @@ import PageHeader from './PageHeader'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { kimaiDayUrl, kimaiWeekUrl } from '../lib/url'
 import SendReviewModal, { type SendResult } from './SendReviewModal'
-import { buildSendBatch, fragmentedInKimai } from '../lib/sendBatch'
+import { buildSendBatch, fragmentedInKimai, overDailyLimit } from '../lib/sendBatch'
 import { kimaiFromSettings } from '../lib/client'
 import {
   formatDuration,
@@ -333,6 +333,9 @@ export default function WeekView({
       ? b
       : { ...b, payload: { ...b.payload, description: descOverrides[b.key] } },
   )
+  /** Jours dont le total (déjà dans Kimai + ce qui sera créé) dépasserait la cible quotidienne. */
+  const dailyLimit = settings.dailyTargetHours * 60
+  const overLimit = overDailyLimit(batch, existing, dailyLimit)
   const toggleSendDay = (date: string) =>
     onSendChoices({ ...sendChoices, [date]: !isDayChecked(date, daysToSend, sendChoices) })
   const allDaysBox = useRef<HTMLInputElement>(null)
@@ -754,6 +757,8 @@ export default function WeekView({
           }
           referential={referential}
           onAssign={(entry, p, a) => assign(entry, p, a)}
+          overLimit={overLimit}
+          dailyLimit={dailyLimit}
         />
       )}
 

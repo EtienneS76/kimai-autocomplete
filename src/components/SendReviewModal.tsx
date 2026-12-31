@@ -29,6 +29,8 @@ export default function SendReviewModal({
   onDescriptionChange,
   referential,
   onAssign,
+  overLimit,
+  dailyLimit,
 }: {
   batch: BatchEntry[];
   incomplete: PlannedEntry[];
@@ -46,6 +48,10 @@ export default function SendReviewModal({
   referential: Referential | null;
   /** Affecte un projet / activité à une ligne non rattachée (elle rejoint alors le regroupement du jour). */
   onAssign: (entry: DraftEntry, projectId?: number, activityId?: number) => void;
+  /** Jours dont le total dépasserait la cible quotidienne : l'envoi est bloqué tant qu'il y en a. */
+  overLimit: { date: string; total: number }[];
+  /** Cible quotidienne en minutes. */
+  dailyLimit: number;
 }) {
   const dialog = useRef<HTMLDivElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
@@ -148,6 +154,13 @@ export default function SendReviewModal({
                   {incomplete.length > 1 ? " seront" : " sera"} pas envoyée{incomplete.length > 1 ? "s" : ""}.
                 </p>
               )}
+              {overLimit.length > 0 && (
+                <p className="send-note send-over">
+                  Dépassement de la cible de {formatDuration(dailyLimit)} par jour :{" "}
+                  {overLimit.map((x) => `${longDayLabel(x.date)} (${formatDuration(x.total)})`).join(" · ")}. Retire ou
+                  corrige les affectations avant d'envoyer.
+                </p>
+              )}
               {days.map((date) => {
                 const rows = batch.filter((b) => b.date === date);
                 const todo = incomplete.filter((p) => p.entry.date === date);
@@ -243,7 +256,7 @@ export default function SendReviewModal({
               <button onClick={onClose} disabled={sending}>
                 Annuler
               </button>
-              <button className="primary" onClick={onConfirm} disabled={sending || batch.length === 0}>
+              <button className="primary" onClick={onConfirm} disabled={sending || batch.length === 0 || overLimit.length > 0}>
                 {sending ? "Envoi…" : `Confirmer l'envoi (${batch.length})`}
               </button>
             </>

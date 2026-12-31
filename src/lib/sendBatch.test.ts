@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSendBatch, fragmentedInKimai } from "./sendBatch";
+import { buildSendBatch, fragmentedInKimai, overDailyLimit } from "./sendBatch";
 import { planWeek } from "./sync";
 import type { DraftEntry } from "./types";
 import type { KimaiTimesheet } from "./kimai";
@@ -96,5 +96,14 @@ describe("envoi regroupé vers Kimai", () => {
       { id: 3, begin: "2026-11-24T10:00:00+0100", end: null, duration: 1800, project: 1, activity: 2, tags: [] },
     ];
     expect(fragmentedInKimai(existing)).toEqual([{ date: "2026-11-23", project: 1, activity: 2, count: 2 }]);
+  });
+
+  it("signale un jour dont le total (déjà dans Kimai + nouvelles entrées) dépasse la cible", () => {
+    const existing: KimaiTimesheet[] = [
+      { id: 1, begin: "2026-11-23T09:00:00+0100", end: null, duration: 5 * 3600, project: 9, activity: 9, tags: [] },
+    ];
+    const batch = buildSendBatch(planWeek([d({ id: "n", start: "15:00", durationMinutes: 180, label: "X" })], existing));
+    expect(overDailyLimit(batch, existing, 450)).toEqual([{ date: "2026-11-23", total: 300 + 180 }]);
+    expect(overDailyLimit(batch, existing, 480)).toEqual([]);
   });
 });

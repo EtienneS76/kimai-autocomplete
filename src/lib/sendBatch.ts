@@ -146,3 +146,24 @@ export function fragmentedInKimai(existing: KimaiTimesheet[]): { date: string; p
   }
   return [...m.values()].filter((e) => e.count > 1).sort((a, b) => a.date.localeCompare(b.date));
 }
+
+/**
+ * Jours dont le total (déjà dans Kimai + entrées nouvelles) dépasse la cible quotidienne.
+ * Une mise à jour de description ne compte pas : son temps est déjà dans Kimai.
+ */
+export function overDailyLimit(
+  batch: BatchEntry[],
+  existing: KimaiTimesheet[],
+  dailyLimit: number,
+): { date: string; total: number }[] {
+  return [...new Set(batch.map((b) => b.date))]
+    .map((date) => ({
+      date,
+      total:
+        existing
+          .filter((t) => splitKimaiDate(t.begin).date === date)
+          .reduce((s, t) => s + Math.round((t.duration ?? 0) / 60), 0) +
+        batch.filter((b) => b.date === date && b.updateId === undefined).reduce((s, b) => s + b.durationMinutes, 0),
+    }))
+    .filter((x) => x.total > dailyLimit);
+}
