@@ -24,6 +24,8 @@ export interface ManualFill {
   date: string;
   start: string;
   label: string;
+  /** Durée saisie (minutes). Absente : le complément prend le temps restant du jour. */
+  minutes?: number;
 }
 
 /** Une entrée proposée pour la semaine, avant envoi à Kimai. */

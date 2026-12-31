@@ -482,12 +482,14 @@ export default function WeekView({
   }
   const [commenting, setCommenting] = useState<string | null>(null)
   const [commentText, setCommentText] = useState('')
-  const completeDay = (date: string, comment: string) => {
+  const [commentMinutes, setCommentMinutes] = useState('')
+  const completeDay = (date: string, comment: string, minutes: number) => {
     const fill: ManualFill = {
       id: `manual-fill:${crypto.randomUUID()}`,
       date,
       start: '09:00',
       label: comment || 'Complément du jour',
+      minutes,
     }
     onManualFills([...manualFills, fill])
     if (settings.githubDefaultProjectId !== undefined && settings.githubDefaultActivityId !== undefined) {
@@ -498,6 +500,7 @@ export default function WeekView({
           kimaiActivityId: settings.githubDefaultActivityId,
         },
       })
+      return
     }
     setOpenRequest((r) => ({
       key: `${fill.id}:0`,
@@ -865,11 +868,23 @@ export default function WeekView({
                                 className='plan-comment-form'
                                 onSubmit={(e) => {
                                   e.preventDefault()
-                                  completeDay(date, commentText.trim())
+                                  const minutes = Math.round(Number(commentMinutes))
+                                  if (!(minutes > 0)) return
+                                  completeDay(date, commentText.trim(), minutes)
                                   setCommenting(null)
                                   setCommentText('')
                                 }}
                               >
+                                <label className='plan-comment-duration'>
+                                  Temps (min)
+                                  <input
+                                    type='number'
+                                    min={1}
+                                    step={15}
+                                    value={commentMinutes}
+                                    onChange={(e) => setCommentMinutes(e.target.value)}
+                                  />
+                                </label>
                                 <textarea
                                   autoFocus
                                   rows={2}
@@ -882,7 +897,7 @@ export default function WeekView({
                                     Annuler
                                   </button>
                                   <button type='submit' className='plan-fill-button'>
-                                    Ajouter {formatDuration(m.remaining)}
+                                    Ajouter
                                   </button>
                                 </div>
                               </form>
@@ -890,7 +905,10 @@ export default function WeekView({
                               <button
                                 type='button'
                                 className='plan-fill-button'
-                                onClick={() => setCommenting(date)}
+                                onClick={() => {
+                                  setCommenting(date)
+                                  setCommentMinutes(String(m.remaining))
+                                }}
                               >
                                 Définir le temps manquant
                               </button>

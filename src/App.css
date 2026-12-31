@@ -2639,6 +2639,8 @@ button.contrib-item:hover, button.contrib-item:focus-visible { border-radius: 6p
 .plan-comment-form { display: flex; flex-direction: column; gap: 6px; width: 100%; }
 .plan-comment-form textarea { resize: vertical; font: inherit; font-size: 12px; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--text); }
 .plan-comment-actions { display: flex; justify-content: flex-end; gap: 6px; }
+.plan-comment-duration { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); }
+.plan-comment-duration input { width: 72px; font: inherit; font-size: 12px; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--text); }
 
 /* Récapitulatif : légende de la barre = filtres du jour */
 .plan-time-legend { gap: 6px; flex-wrap: wrap; }

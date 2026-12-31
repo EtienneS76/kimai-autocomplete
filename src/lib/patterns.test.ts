@@ -88,6 +88,13 @@ describe("expandFills", () => {
     expect(entries.reduce((sum, e) => sum + e.durationMinutes, 0)).toBe(451);
     expect(expandFills([fill], [manual], monday, [1], 450, [], ["2026-11-23"])).toEqual([]);
   });
+
+  it("un complément à durée fixe prend ces minutes, le reste revient au temps restant", () => {
+    const timed = { id: "manual-fill:timed", date: "2026-11-23", start: "09:00", label: "Relecture", minutes: 60 };
+    const entries = expandFills([fill], [timed], monday, [1], 450, []);
+    expect(entries.find((e) => e.label === "Relecture")?.durationMinutes).toBe(60);
+    expect(entries.reduce((sum, e) => sum + e.durationMinutes, 0)).toBe(450);
+  });
 });
 
 describe("weekdaysOnly", () => {
