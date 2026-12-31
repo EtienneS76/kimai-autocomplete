@@ -254,6 +254,20 @@ describe("projet par défaut", () => {
     expect(days[0].buckets.every((b) => b.kimaiActivityId !== undefined)).toBe(true);
   });
 
+  it("un projet GitHub sans correspondance Kimai part sur le projet par défaut, avec ses lignes", () => {
+    const { days } = allocateGithubDetailed({
+      days: ["2026-11-24"],
+      targetMinutes: 60,
+      busy: [],
+      signals: [{ date: "2026-11-24", kind: "review", project: "Inconnu", ref: "r#1", label: "#1 PR" }],
+      issues: [],
+      mapping: {},
+      issueOverrides: {},
+      defaultAssignment: { kimaiProjectId: 9, kimaiActivityId: 10 },
+    });
+    expect(days[0].buckets.map((b) => b.kimaiProjectId)).toEqual([9]);
+  });
+
   it("sans projet par défaut complet, l'issue reste à définir", () => {
     const { days } = allocateGithubDetailed({
       days: ["2026-11-24"],

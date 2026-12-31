@@ -183,9 +183,13 @@ function withOverrides(input: AllocationInput): AllocationInput {
   const own = (ref: string) => o[ref]?.kimaiProjectId !== undefined;
   for (const [ref, m] of Object.entries(o)) if (own(ref)) mapping[overrideKey(ref)] = m;
   if (hasDefault) mapping[DEFAULT_KEY] = def!;
-  // Priorité : issue reliée directement > projet GitHub > projet par défaut (issues sans projet GitHub).
+  // Priorité : issue reliée directement > projet GitHub relié à Kimai > projet par défaut (sans projet GitHub, ou projet GitHub non relié).
   const route = (ref: string, project: string | null) =>
-    own(ref) ? overrideKey(ref) : project === null && hasDefault ? DEFAULT_KEY : project;
+    own(ref)
+      ? overrideKey(ref)
+      : hasDefault && (project === null || mapping[project]?.kimaiProjectId === undefined)
+        ? DEFAULT_KEY
+        : project;
   return {
     ...input,
     mapping,
