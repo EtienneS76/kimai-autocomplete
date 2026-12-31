@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PageHeader from "./PageHeader";
 import { fromIsoDate, isoWeekday, toIsoDate, weekDates } from "../lib/dates";
 import { flashElements } from "../lib/flash";
@@ -29,6 +29,8 @@ import ProjectActivityPicker from "./ProjectActivityPicker";
 
 interface Props {
   settings: Settings;
+  /** Jours marqués absents (dates YYYY-MM-DD) : leurs réunions sont ignorées. */
+  absences?: string[];
   referential: Referential | null;
   rules: CalendarRule[];
   /** Réunions ignorées au cas par cas (ids uid@début). */
@@ -61,10 +63,13 @@ export default function AgendaView({
   onRules,
   onIgnoredEvents,
   focus,
+  absences = [],
 }: Props) {
   const configured = !!settings.calendarIcsUrl.trim();
   const key = agendaKey(toIsoDate(monday), settings);
-  const [events, setEvents] = useState<CalendarEvent[] | null>(() => peekCached<CalendarEvent[]>(key)?.data ?? null);
+  const [allEvents, setEvents] = useState<CalendarEvent[] | null>(() => peekCached<CalendarEvent[]>(key)?.data ?? null);
+  // Un jour absent ignore ses réunions (comme dans le Planning).
+  const events = useMemo(() => allEvents?.filter((ev) => !absences.includes(ev.date)) ?? null, [allEvents, absences]);
   const [syncedAt, setSyncedAt] = useState<Date | null>(() => peekCached(key)?.syncedAt ?? null);
   const [loading, setLoading] = useState(false);
   // Déconnexion : plus aucune réunion affichée (et aucune requête).

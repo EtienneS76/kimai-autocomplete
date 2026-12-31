@@ -551,6 +551,7 @@ export default function App() {
             {tab === 'agenda' && (
               <AgendaView
                 focus={navTarget?.page === 'agenda' ? navTarget : null}
+                absences={absences}
                 settings={settings}
                 referential={referential}
                 rules={calendarRules}

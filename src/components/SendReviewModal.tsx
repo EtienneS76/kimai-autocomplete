@@ -28,6 +28,9 @@ export default function SendReviewModal({
   onClose,
   onDescriptionChange,
   onMergeFragments,
+  synced,
+  onRemoveRow,
+  onDeleteSynced,
   referential,
   onAssign,
   overLimit,
@@ -47,6 +50,12 @@ export default function SendReviewModal({
   onDescriptionChange: (key: string, description: string) => void;
   /** Regroupe les lignes fragmentées de Kimai (supprime et recrée). Absent : pas de bouton. */
   onMergeFragments?: () => Promise<void>;
+  /** Entrées déjà présentes dans Kimai cette semaine (affichées pour suppression). */
+  synced: { id: number; date: string; start: string; minutes: number; label: string }[];
+  /** Retire une ligne du récapitulatif (elle ne sera pas envoyée). */
+  onRemoveRow: (key: string) => void;
+  /** Supprime une entrée dans Kimai (après confirmation). */
+  onDeleteSynced: (id: number) => Promise<void>;
   /** Référentiel Kimai, pour affecter un projet / activité aux lignes non rattachées. */
   referential: Referential | null;
   /** Affecte un projet / activité à une ligne non rattachée (elle rejoint alors le regroupement du jour). */
@@ -67,10 +76,16 @@ export default function SendReviewModal({
 
   const total = batch.reduce((s, b) => s + b.durationMinutes, 0);
   const dayCount = new Set(batch.map((b) => b.date)).size;
-  const days = [...new Set([...batch.map((b) => b.date), ...incomplete.map((p) => p.entry.date)])].sort();
+  const days = [...new Set([...batch.map((b) => b.date), ...incomplete.map((p) => p.entry.date), ...synced.map((s) => s.date)])].sort();
+  const syncedOf = (date: string) => synced.filter((s) => s.date === date).sort((a, b) => a.start.localeCompare(b.start));
   const failed = results?.filter((x) => !x.ok) ?? [];
   const okCount = (results?.length ?? 0) - failed.length;
   const entryOf = (key: string) => batch.find((b) => b.key === key);
+  const [pendingDelete, setPendingDelete] = useState<number | null>(null);
+  const runDelete = async (id: number) => {
+    setPendingDelete(null);
+    await onDeleteSynced(id);
+  };
   const [confirmMerge, setConfirmMerge] = useState(false);
   const [merging, setMerging] = useState(false);
   const runMerge = async () => {
@@ -230,6 +245,9 @@ export default function SendReviewModal({
                                 onChange={(e) => onDescriptionChange(b.key, e.target.value)}
                               />
                               {b.updateId !== undefined && <span className="send-desc-label">Mise à jour d'une entrée existante</span>}
+                              <button type="button" className="send-remove" disabled={sending} onClick={() => onRemoveRow(b.key)}>
+                                Retirer du récapitulatif
+                              </button>
                             </span>
                           </li>
                         );
@@ -248,6 +266,32 @@ export default function SendReviewModal({
                               {p.entry.label}
                             </span>
                             <span className="send-dest">À définir : non envoyée</span>
+                          </span>
+                        </li>
+                      ))}
+                      {syncedOf(date).map((s) => (
+                        <li key={`synced-${s.id}`} className="send-row synced">
+                          <span className="send-time">
+                            {s.start}
+                            <span className="send-dur">{formatShortDuration(s.minutes)}</span>
+                          </span>
+                          <span className="send-text">
+                            <span className="send-title">Déjà dans Kimai : {s.label}</span>
+                            {!sending &&
+                              (pendingDelete === s.id ? (
+                                <span>
+                                  <button type="button" className="danger" onClick={() => void runDelete(s.id)}>
+                                    Confirmer la suppression dans Kimai
+                                  </button>{" "}
+                                  <button type="button" onClick={() => setPendingDelete(null)}>
+                                    Annuler
+                                  </button>
+                                </span>
+                              ) : (
+                                <button type="button" className="send-remove" onClick={() => setPendingDelete(s.id)}>
+                                  Supprimer dans Kimai
+                                </button>
+                              ))}
                           </span>
                         </li>
                       ))}
