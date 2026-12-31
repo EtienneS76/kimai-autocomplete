@@ -52,7 +52,8 @@ export function planWeek(drafts: DraftEntry[], existing: KimaiTimesheet[]): Plan
       return { entry, status: "unmapped" };
     }
     const key = `${entry.date}|${entry.kimaiProjectId}|${entry.kimaiActivityId}`;
-    if (keys.has(key)) return { entry, status: "already_in_kimai" };
+    // Un complément manuel couvre le temps restant du jour : il ne doit pas être écarté parce que le même projet + activité existe déjà.
+    if (!entry.id.startsWith("manual-fill:") && keys.has(key)) return { entry, status: "already_in_kimai" };
     return { entry, status: "to_send", payload: toPayload(entry) };
   });
 }
