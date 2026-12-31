@@ -468,12 +468,14 @@ export default function WeekView({
         : 'activity'
     setOpenRequest((r) => ({ key: c.key, target, n: (r?.n ?? 0) + 1 }))
   }
-  const completeDay = (date: string) => {
+  const [commenting, setCommenting] = useState<string | null>(null)
+  const [commentText, setCommentText] = useState('')
+  const completeDay = (date: string, comment: string) => {
     const fill: ManualFill = {
       id: `manual-fill:${crypto.randomUUID()}`,
       date,
       start: '09:00',
-      label: 'Complément du jour',
+      label: comment || 'Complément du jour',
     }
     onManualFills([...manualFills, fill])
     setOpenRequest((r) => ({
@@ -837,13 +839,41 @@ export default function WeekView({
                         </div>
                         {!absent && m.remaining > 0 && (
                           <div className='plan-time-actions'>
-                            <button
-                              type='button'
-                              className='plan-fill-button'
-                              onClick={() => completeDay(date)}
-                            >
-                              Compléter
-                            </button>
+                            {commenting === date ? (
+                              <form
+                                className='plan-comment-form'
+                                onSubmit={(e) => {
+                                  e.preventDefault()
+                                  completeDay(date, commentText.trim())
+                                  setCommenting(null)
+                                  setCommentText('')
+                                }}
+                              >
+                                <textarea
+                                  autoFocus
+                                  rows={2}
+                                  placeholder='Commentaire envoyé à Kimai (facultatif)'
+                                  value={commentText}
+                                  onChange={(e) => setCommentText(e.target.value)}
+                                />
+                                <div className='plan-comment-actions'>
+                                  <button type='button' onClick={() => setCommenting(null)}>
+                                    Annuler
+                                  </button>
+                                  <button type='submit' className='plan-fill-button'>
+                                    Ajouter {formatDuration(m.remaining)}
+                                  </button>
+                                </div>
+                              </form>
+                            ) : (
+                              <button
+                                type='button'
+                                className='plan-fill-button'
+                                onClick={() => setCommenting(date)}
+                              >
+                                Définir le temps manquant
+                              </button>
+                            )}
                           </div>
                         )}
                         {parts.length > 1 && (
