@@ -244,9 +244,10 @@ describe("envoi par jours sélectionnés", async () => {
 describe("voile : Complété ou Renseigné sur Kimai", async () => {
   const { dayVeil } = await import("./planning");
   const base = { target: 450, absent: false, unlocked: false };
-  it("tout dans Kimai → « kimai », même rouvert ou absent", () => {
+  it("tout dans Kimai → « kimai », même absent ; rouvert → plus de voile", () => {
     expect(dayVeil({ ...base, recorded: 450, pending: 0, toDefine: 0 })).toBe("kimai");
-    expect(dayVeil({ ...base, recorded: 450, pending: 0, toDefine: 0, unlocked: true })).toBe("kimai");
+    expect(dayVeil({ ...base, recorded: 450, pending: 0, toDefine: 0, absent: true })).toBe("kimai");
+    expect(dayVeil({ ...base, recorded: 450, pending: 0, toDefine: 0, unlocked: true })).toBeNull();
   });
   it("complet mais à envoyer (même en partie) → « complete »", () => {
     expect(dayVeil({ ...base, recorded: 0, pending: 450, toDefine: 0 })).toBe("complete");
