@@ -165,6 +165,10 @@ export default function SendReviewModal({
                                 {b.labels.length > 1 ? `${b.labels.length} éléments : ` : ""}
                                 {b.labels.join(" · ")}
                               </span>
+                              <span className="send-desc">
+                                <span className="send-desc-label">Description envoyée :</span>
+                                {b.payload.description || " (vide)"}
+                              </span>
                             </span>
                           </li>
                         );

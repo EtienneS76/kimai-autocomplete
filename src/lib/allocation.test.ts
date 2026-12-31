@@ -52,9 +52,17 @@ describe("dayBuckets", () => {
       ["API", 1],
       ["Navette", 1],
     ]);
-    expect(dayBuckets("2026-11-25", [], [issues[2]])).toEqual([{ project: null, weight: 1, labels: [] }]);
+    expect(dayBuckets("2026-11-25", [], [issues[2]])).toEqual([{ project: null, weight: 1, labels: [], lines: [] }]);
     expect(isInProgress("🔥 In progress")).toBe(true);
     expect(isInProgress("🔧 Technical review")).toBe(false);
+  });
+
+  it("range les lignes de détail par section : commits d'un côté, reviews et commentaires de l'autre", () => {
+    const b = dayBuckets("2026-11-24", [sig("2026-11-24", "API", "commit", 1), sig("2026-11-24", "API", "review", 2), sig("2026-11-24", "API", "comment", 2)], issues);
+    expect(b[0].lines).toEqual([
+      { section: "Commits", text: "#1 Issue 1" },
+      { section: "Reviews", text: "#2 Issue 2" },
+    ]);
   });
 });
 
