@@ -1020,7 +1020,7 @@ p.small { font-size: 12px; margin: 0 0 8px; }
   padding: 10px 12px;
   border-radius: 8px;
   background: var(--text);
-  color: var(--on-accent);
+  color: var(--bg);
   font-size: 12px;
   font-weight: 400;
   line-height: 1.45;
@@ -1136,7 +1136,6 @@ p.small { font-size: 12px; margin: 0 0 8px; }
 }
 .day-col { border-radius: 10px; }
 .popover { background: var(--surface); border-color: var(--border); box-shadow: 0 12px 32px var(--shadow-strong), 0 2px 6px var(--shadow); }
-.help-tip-bubble { background: var(--text); color: var(--on-accent); }
 .tabs { border-bottom-color: var(--border); }
 .tabs button { color: var(--text-muted); }
 .tabs button.on { color: var(--accent-text); border-bottom-color: var(--accent); }
