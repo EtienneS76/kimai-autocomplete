@@ -1,7 +1,7 @@
 import { minutesToTime, timeToMinutes } from "./dates";
 import type { KimaiTimesheet, NewTimesheet } from "./kimai";
 import { splitKimaiDate, type PlannedEntry } from "./sync";
-import { AUTOFILL_TAG, type DraftEntry, type Source } from "./types";
+import { AUTOFILL_TAG, type DetailLine, type DraftEntry, type Source } from "./types";
 
 /**
  * Une entrée réellement envoyée à Kimai : tout le temps d'un jour sur un même projet + activité.
@@ -66,7 +66,7 @@ export function buildSendBatch(toSend: PlannedEntry[], opts: { includeDetail?: b
           end: `${date}T${end}:00`,
           project: first.kimaiProjectId!,
           activity: first.kimaiActivityId!,
-          description: opts.includeDetail ? labels.join(" · ").slice(0, 500) : "",
+          description: opts.includeDetail ? detailText(list) : "",
           tags: AUTOFILL_TAG,
         },
       });
@@ -74,6 +74,24 @@ export function buildSendBatch(toSend: PlannedEntry[], opts: { includeDetail?: b
     }
   }
   return out;
+}
+
+/**
+ * Description Kimai d'un groupe : « Commits » puis « Reviews » avec leurs lignes, suivis des libellés
+ * sans détail GitHub (réunions, patterns) joints par « · ».
+ */
+function detailText(list: DraftEntry[]): string {
+  const lines: DetailLine[] = [];
+  for (const e of list)
+    for (const l of e.details ?? [])
+      if (!lines.some((x) => x.section === l.section && x.text === l.text)) lines.push(l);
+  const sections = (["Commits", "Reviews"] as const).flatMap((section) => {
+    const items = lines.filter((l) => l.section === section).map((l) => `  ${l.text}`);
+    return items.length > 0 ? [section, ...items] : [];
+  });
+  const plain = [...new Set(list.filter((e) => !e.details?.length).map((e) => e.label))];
+  const parts = [...sections, ...(plain.length > 0 ? [plain.join(" · ")] : [])];
+  return parts.join("\n").slice(0, 500);
 }
 
 /**

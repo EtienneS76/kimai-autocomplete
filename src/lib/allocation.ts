@@ -1,7 +1,7 @@
 import { minutesToTime, timeToMinutes } from "./dates";
 import { SIGNAL_WEIGHT, type GhIssue, type GhSignal } from "./github";
 import { normalizeText, projectGroup, type Referential } from "./referential";
-import type { DraftEntry } from "./types";
+import type { DetailLine, DraftEntry } from "./types";
 
 /** Créneau déjà occupé (entrée Kimai, pattern, réunion, absence…). */
 export interface Busy {
@@ -28,30 +28,37 @@ export interface Bucket {
   weight: number;
   /** Libellés d'issues, du plus actif au moins actif. */
   labels: string[];
+  /** Lignes de détail (commits / reviews) des signaux du paquet, pour la description Kimai. */
+  lines: DetailLine[];
 }
 
 /** Paquets du jour : prorata des signaux, sinon issues « In progress » à parts égales, sinon « À trier ». */
 export function dayBuckets(date: string, signals: GhSignal[], issues: GhIssue[]): Bucket[] {
   const day = signals.filter((s) => s.date === date);
-  const byProject = new Map<string, { weight: number; labels: Map<string, number> }>();
-  const add = (project: string | null, weight: number, label: string) => {
+  const byProject = new Map<string, { weight: number; labels: Map<string, number>; lines: DetailLine[] }>();
+  const add = (project: string | null, weight: number, label: string, line?: DetailLine) => {
     const key = project ?? UNSORTED;
-    const b = byProject.get(key) ?? { weight: 0, labels: new Map() };
+    const b = byProject.get(key) ?? { weight: 0, labels: new Map<string, number>(), lines: [] as DetailLine[] };
     b.weight += weight;
     b.labels.set(label, (b.labels.get(label) ?? 0) + weight);
+    if (line && !b.lines.some((l) => l.section === line.section && l.text === line.text)) b.lines.push(line);
     byProject.set(key, b);
   };
   if (day.length) {
-    for (const s of day) add(s.project, SIGNAL_WEIGHT[s.kind], s.label);
+    for (const s of day) {
+      const section: DetailLine["section"] = s.kind === "review" || s.kind === "comment" ? "Reviews" : "Commits";
+      add(s.project, SIGNAL_WEIGHT[s.kind], s.label, { section, text: s.label });
+    }
   } else {
     for (const i of issues.filter((i) => isInProgress(i.status))) add(i.project, 1, `#${i.number} ${i.title}`);
   }
-  if (byProject.size === 0) return [{ project: null, weight: 1, labels: [] }];
+  if (byProject.size === 0) return [{ project: null, weight: 1, labels: [], lines: [] }];
   return [...byProject]
     .map(([key, b]) => ({
       project: key === UNSORTED ? null : key,
       weight: b.weight,
       labels: [...b.labels].sort((x, y) => y[1] - x[1]).map(([l]) => l),
+      lines: b.lines,
     }))
     .sort((a, b) => b.weight - a.weight || String(a.project).localeCompare(String(b.project)));
 }
@@ -243,6 +250,7 @@ export function allocateGithubDetailed(raw: AllocationInput): { drafts: DraftEnt
           source: "github",
           kimaiProjectId: map?.kimaiProjectId,
           kimaiActivityId: map?.kimaiActivityId,
+          details: b.lines.length > 0 ? b.lines : undefined,
         });
         need -= take;
         if (s + take >= e) slots = slots.slice(1);

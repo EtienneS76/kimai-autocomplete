@@ -25,6 +25,16 @@ describe("envoi regroupé vers Kimai", () => {
     d({ id: "next", date: "2026-11-24", start: "09:00", durationMinutes: 60, label: "#3" }),
   ];
 
+  it("description en sections Commits / Reviews, libellés sans détail après", () => {
+    const sectioned = [
+      d({ id: "g1", start: "09:00", durationMinutes: 60, label: "#1 A", details: [{ section: "Commits", text: "#1 A" }] }),
+      d({ id: "g2", start: "10:00", durationMinutes: 30, label: "#2 B", details: [{ section: "Reviews", text: "#2 B" }, { section: "Commits", text: "#1 A" }] }),
+      d({ id: "m", start: "11:00", durationMinutes: 30, label: "Daily", source: "calendar" }),
+    ];
+    const [entry] = buildSendBatch(planWeek(sectioned, []), { includeDetail: true });
+    expect(entry.payload.description).toBe("Commits\n  #1 A\nReviews\n  #2 B\nDaily");
+  });
+
   it("une entrée par jour + projet + activité, durées additionnées, sans chevauchement", () => {
     const batch = buildSendBatch(planWeek(drafts, []));
     expect(batch.map((b) => `${b.date} ${b.kimaiProjectId}/${b.kimaiActivityId} ${b.start} ${b.durationMinutes}`)).toEqual([
