@@ -164,6 +164,7 @@ export interface RawPullRequest extends RawIssue {
         author?: { user?: { login: string } | null } | null;
         url?: string;
         messageHeadline?: string;
+        messageBody?: string;
         abbreviatedOid?: string;
       };
     }[];
@@ -220,6 +221,16 @@ export function referencedNumbers(title: string): number[] {
   return [...title.matchAll(/#(\d+)\b|\b(\d{3,6})\b/g)].map((m) => Number(m[1] ?? m[2]));
 }
 
+/** Vrai si une ligne « Co-authored-by: … <login@…> » ou « <id+login@users.noreply.github.com> » cite le login (minuscules). */
+export function coAuthoredByMe(message: string | undefined, login: string): boolean {
+  return (message ?? "").split("\n").some((line) => {
+    const email = /^co-authored-by:.*<([^>]+)>/i.exec(line)?.[1];
+    if (!email) return false;
+    const local = email.split("@")[0].toLowerCase();
+    return local === login || local.endsWith(`+${login}`);
+  });
+}
+
 /**
  * Transforme PR, reviews et commentaires en signaux datés de la semaine.
  * Rattachement : issue fermée par la PR (closes #…), sinon la PR elle-même si elle est dans un board,
@@ -266,7 +277,8 @@ export function buildSignals(input: {
       out.push({ ...t, ...prInfo, date: localDate(pr.mergedAt!), at: pr.mergedAt!, kind: "pr_merged", url, state: "mergée" });
     for (const c of pr.commits?.nodes ?? []) {
       const author = c.commit.author?.user;
-      if (author && !isMe(author)) continue; // commits d'autres personnes sur ta PR
+      // commits d'autres personnes sur ta PR, sauf ceux où tu es co-auteur (trailer Co-authored-by)
+      if (author && !isMe(author) && !coAuthoredByMe(c.commit.messageBody, me)) continue;
       if (inWeek(c.commit.authoredDate)) {
         out.push({
           ...t,
@@ -350,7 +362,7 @@ export async function collectGithubWeek(
     ),
     client.query<SearchResult<RawPullRequest>>(
       `query { search(type: ISSUE, query: "author:@me is:pr updated:>=${since}", first: 50) { nodes { ... on PullRequest {
-        ${PR_FIELDS} commits(last: 100) { nodes { commit { authoredDate url messageHeadline abbreviatedOid author { user { login } } } } } } } } }`,
+        ${PR_FIELDS} commits(last: 100) { nodes { commit { authoredDate url messageHeadline messageBody abbreviatedOid author { user { login } } } } } } } } }`,
     ),
     client.query<SearchResult<RawPullRequest>>(
       `query { search(type: ISSUE, query: "reviewed-by:@me is:pr updated:>=${since}", first: 50) { nodes { ... on PullRequest {

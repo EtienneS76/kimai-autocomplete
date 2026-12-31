@@ -149,6 +149,43 @@ describe("rattachement des PR aux issues", () => {
     expect(signals.find((s) => s.kind === "pr_opened")?.url).toBe("https://github.com/acme/app/pull/1");
     expect(issueUrlFromRef("acme/app#10839")).toBe("https://github.com/acme/app/issues/10839");
   });
+
+  it("compte les commits où le login est en Co-authored-by, même sur une PR d'un autre auteur", () => {
+    const coAuthored: RawPullRequest = {
+      number: 3,
+      title: "Feat 7989 : Commentaires de refus",
+      repository: { nameWithOwner: "acme/app" },
+      createdAt: "2026-11-30T10:00:00Z",
+      mergedAt: null,
+      commits: {
+        nodes: [
+          {
+            commit: {
+              authoredDate: "2026-11-25T09:00:00Z",
+              author: { user: { login: "autre" } },
+              messageBody: "Co-authored-by: Florent <123+etiennes76@users.noreply.github.com>",
+            },
+          },
+          {
+            commit: {
+              authoredDate: "2026-11-25T10:00:00Z",
+              author: { user: { login: "autre" } },
+              messageBody: "Co-authored-by: Florent <etiennes76-bis@users.noreply.github.com>",
+            },
+          },
+        ],
+      },
+    };
+    const signals = buildSignals({
+      login: "etiennes76",
+      weekDates: week,
+      issues: [],
+      authoredPrs: [coAuthored],
+      reviewedPrs: [],
+      commentedIssues: [],
+    });
+    expect(signals.filter((s) => s.kind === "commit").map((s) => s.date)).toEqual(["2026-11-25"]);
+  });
 });
 
 describe("correspondance Project GitHub → Kimai", () => {
