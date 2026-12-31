@@ -213,7 +213,11 @@ export default function SendReviewModal({
                   <section key={date} className="send-day">
                     <h3>
                       {longDayLabel(date)}
-                      <span className="contrib-count">{formatShortDuration(rows.reduce((s, b) => s + b.durationMinutes, 0))}</span>
+                      <span className="contrib-count">
+                        {formatShortDuration(syncedOf(date).reduce((s, x) => s + x.minutes, 0) + rows.filter((b) => b.updateId === undefined).reduce((s, b) => s + b.durationMinutes, 0))}
+                        {" / "}
+                        {formatShortDuration(dailyLimit)}
+                      </span>
                     </h3>
                     <ul>
                       {rows.map((b) => {
@@ -327,6 +331,11 @@ export default function SendReviewModal({
             </button>
           ) : (
             <>
+              {overLimit.length > 0 && (
+                <span className="send-blocked">
+                  Bloqué : {overLimit.map((x) => longDayLabel(x.date)).join(", ")} dépasse{overLimit.length > 1 ? "nt" : ""} la cible. Supprime une entrée Kimai ou retire une ligne de ce jour.
+                </span>
+              )}
               <button onClick={onClose} disabled={sending}>
                 Annuler
               </button>
