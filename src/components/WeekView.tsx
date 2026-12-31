@@ -752,6 +752,8 @@ export default function WeekView({
           onDescriptionChange={(key, description) =>
             setDescOverrides((o) => ({ ...o, [key]: description }))
           }
+          referential={referential}
+          onAssign={(entry, p, a) => assign(entry, p, a)}
         />
       )}
 

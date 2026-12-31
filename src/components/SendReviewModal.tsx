@@ -2,8 +2,11 @@ import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { formatDuration, formatShortDuration, longDayLabel, minutesToTime, timeToMinutes } from "../lib/dates";
 import { plural } from "../lib/plural";
+import type { Referential } from "../lib/referential";
 import type { BatchEntry } from "../lib/sendBatch";
 import type { PlannedEntry } from "../lib/sync";
+import type { DraftEntry } from "../lib/types";
+import ProjectActivityPicker from "./ProjectActivityPicker";
 import SourceIcon, { SOURCE_LABEL } from "./SourceIcon";
 
 export type SendResult = { id: string; ok: boolean; message?: string };
@@ -24,6 +27,8 @@ export default function SendReviewModal({
   onConfirm,
   onClose,
   onDescriptionChange,
+  referential,
+  onAssign,
 }: {
   batch: BatchEntry[];
   incomplete: PlannedEntry[];
@@ -37,6 +42,10 @@ export default function SendReviewModal({
   onClose: () => void;
   /** Modifie la description d'une entrée avant envoi (clé = BatchEntry.key). */
   onDescriptionChange: (key: string, description: string) => void;
+  /** Référentiel Kimai, pour affecter un projet / activité aux lignes non rattachées. */
+  referential: Referential | null;
+  /** Affecte un projet / activité à une ligne non rattachée (elle rejoint alors le regroupement du jour). */
+  onAssign: (entry: DraftEntry, projectId?: number, activityId?: number) => void;
 }) {
   const dialog = useRef<HTMLDivElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
@@ -199,6 +208,22 @@ export default function SendReviewModal({
                           </span>
                         </li>
                       ))}
+                      {todo.length > 0 && !sending && (
+                        <li className="send-row">
+                          <span className="send-text">
+                            <span className="send-title">
+                              Affecter les {todo.length} élément(s) non rattaché(s) à :
+                            </span>
+                            <ProjectActivityPicker
+                              referential={referential}
+                              projectId={undefined}
+                              activityId={undefined}
+                              chain
+                              onChange={(p, a) => todo.forEach((t) => onAssign(t.entry, p, a))}
+                            />
+                          </span>
+                        </li>
+                      )}
                     </ul>
                   </section>
                 );
