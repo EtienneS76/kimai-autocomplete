@@ -3,7 +3,7 @@ import PageHeader from './PageHeader'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { kimaiDayUrl, kimaiWeekUrl } from '../lib/url'
 import SendReviewModal, { type SendResult } from './SendReviewModal'
-import { buildSendBatch, fragmentedInKimai, overDailyLimit } from '../lib/sendBatch'
+import { buildSendBatch, fragmentGroups, fragmentedInKimai, mergedFragment, overDailyLimit } from '../lib/sendBatch'
 import { kimaiFromSettings } from '../lib/client'
 import {
   formatDuration,
@@ -657,6 +657,19 @@ export default function WeekView({
     await reload()
   }
 
+  /**
+   * Regroupe les lignes fragmentées de Kimai : crée l'entrée unique, puis supprime les originaux.
+   * L'entrée est créée d'abord : si la création échoue, rien n'est supprimé.
+   */
+  const mergeFragments = async () => {
+    if (!client) return
+    for (const group of fragmentGroups(existing)) {
+      await client.createTimesheet(mergedFragment(group))
+      for (const t of group) await client.deleteTimesheet(t.id)
+    }
+    await reload()
+  }
+
 
   return (
     <section className='week-page'>
@@ -747,6 +760,7 @@ export default function WeekView({
           batch={batch}
           incomplete={planToSend.filter((p) => p.status === 'unmapped')}
           fragments={fragmentedInKimai(existing).length}
+          onMergeFragments={() => mergeFragments()}
           labelFor={labelFor}
           sending={sending}
           results={results}

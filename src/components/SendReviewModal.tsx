@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { formatDuration, formatShortDuration, longDayLabel, minutesToTime, timeToMinutes } from "../lib/dates";
 import { plural } from "../lib/plural";
@@ -27,6 +27,7 @@ export default function SendReviewModal({
   onConfirm,
   onClose,
   onDescriptionChange,
+  onMergeFragments,
   referential,
   onAssign,
   overLimit,
@@ -44,6 +45,8 @@ export default function SendReviewModal({
   onClose: () => void;
   /** Modifie la description d'une entrée avant envoi (clé = BatchEntry.key). */
   onDescriptionChange: (key: string, description: string) => void;
+  /** Regroupe les lignes fragmentées de Kimai (supprime et recrée). Absent : pas de bouton. */
+  onMergeFragments?: () => Promise<void>;
   /** Référentiel Kimai, pour affecter un projet / activité aux lignes non rattachées. */
   referential: Referential | null;
   /** Affecte un projet / activité à une ligne non rattachée (elle rejoint alors le regroupement du jour). */
@@ -68,6 +71,17 @@ export default function SendReviewModal({
   const failed = results?.filter((x) => !x.ok) ?? [];
   const okCount = (results?.length ?? 0) - failed.length;
   const entryOf = (key: string) => batch.find((b) => b.key === key);
+  const [confirmMerge, setConfirmMerge] = useState(false);
+  const [merging, setMerging] = useState(false);
+  const runMerge = async () => {
+    setMerging(true);
+    try {
+      await onMergeFragments?.();
+    } finally {
+      setMerging(false);
+      setConfirmMerge(false);
+    }
+  };
 
   return createPortal(
     <div className="modal-overlay picker-overlay" onMouseDown={(e) => e.target === e.currentTarget && !sending && onClose()}>
@@ -142,11 +156,27 @@ export default function SendReviewModal({
                 existe déjà dans Kimai pour un même jour + projet + activité n'est pas renvoyé.
               </p>
               {fragments > 0 && (
-                <p className="send-note">
-                  Kimai contient déjà {plural(fragments, "ligne fragmentée", "lignes fragmentées")} cette semaine (plusieurs
-                  entrées le même jour sur le même projet + activité). L'appli ne les modifie pas : regroupe-les si besoin
-                  directement dans Kimai.
-                </p>
+                <div className="send-note">
+                  <p>
+                    Kimai contient déjà {plural(fragments, "ligne fragmentée", "lignes fragmentées")} cette semaine (plusieurs
+                    entrées le même jour sur le même projet + activité).
+                  </p>
+                  {onMergeFragments &&
+                    (confirmMerge ? (
+                      <p>
+                        <button type="button" className="danger" disabled={sending || merging} onClick={() => void runMerge()}>
+                          {merging ? "Regroupement…" : "Confirmer : supprimer et recréer en une ligne"}
+                        </button>{" "}
+                        <button type="button" disabled={merging} onClick={() => setConfirmMerge(false)}>
+                          Annuler
+                        </button>
+                      </p>
+                    ) : (
+                      <button type="button" disabled={sending} onClick={() => setConfirmMerge(true)}>
+                        Regrouper ces lignes dans Kimai
+                      </button>
+                    ))}
+                </div>
               )}
               {incomplete.length > 0 && (
                 <p className="send-note">

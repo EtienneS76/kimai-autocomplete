@@ -147,6 +147,34 @@ export function fragmentedInKimai(existing: KimaiTimesheet[]): { date: string; p
   return [...m.values()].filter((e) => e.count > 1).sort((a, b) => a.date.localeCompare(b.date));
 }
 
+/** Groupes de lignes fragmentées (même jour, projet et activité), avec leurs entrées Kimai. */
+export function fragmentGroups(existing: KimaiTimesheet[]): KimaiTimesheet[][] {
+  const m = new Map<string, KimaiTimesheet[]>();
+  for (const t of existing) {
+    const k = `${splitKimaiDate(t.begin).date}|${t.project}|${t.activity}`;
+    m.set(k, [...(m.get(k) ?? []), t]);
+  }
+  return [...m.values()].filter((g) => g.length > 1);
+}
+
+/** Entrée unique qui remplace un groupe fragmenté : de la première heure, durée totale, descriptions uniques. */
+export function mergedFragment(group: KimaiTimesheet[]): NewTimesheet {
+  const sorted = [...group].sort((a, b) => a.begin.localeCompare(b.begin));
+  const first = sorted[0];
+  const { date, start } = splitKimaiDate(first.begin);
+  const totalMinutes = Math.round(sorted.reduce((s, t) => s + t.duration, 0) / 60);
+  const end = minutesToTime(Math.min(timeToMinutes(start) + totalMinutes, 24 * 60 - 1));
+  const descriptions = [...new Set(sorted.map((t) => t.description?.trim()).filter((d): d is string => !!d))];
+  return {
+    begin: `${date}T${start}:00`,
+    end: `${date}T${end}:00`,
+    project: first.project,
+    activity: first.activity,
+    description: descriptions.join("\n").slice(0, 500),
+    tags: AUTOFILL_TAG,
+  };
+}
+
 /**
  * Jours dont le total (déjà dans Kimai + entrées nouvelles) dépasse la cible quotidienne.
  * Une mise à jour de description ne compte pas : son temps est déjà dans Kimai.
