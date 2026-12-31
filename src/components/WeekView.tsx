@@ -3,7 +3,7 @@ import PageHeader from './PageHeader'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { kimaiDayUrl, kimaiWeekUrl } from '../lib/url'
 import SendReviewModal, { type SendResult } from './SendReviewModal'
-import { buildSendBatch, fragmentGroups, fragmentedInKimai, mergedFragment, overDailyLimit } from '../lib/sendBatch'
+import { buildSendBatch, detailLinesText, fragmentGroups, fragmentedInKimai, mergedFragment, overDailyLimit } from '../lib/sendBatch'
 import { kimaiFromSettings } from '../lib/client'
 import {
   formatDuration,
@@ -294,6 +294,26 @@ export default function WeekView({
     () => new Map(githubAlloc.days.map((d) => [d.date, d.lines])),
     [githubAlloc],
   )
+  /** Entrées Kimai déjà saisies (projet + activité par défaut) à compléter avec les PRs / commentaires du jour. Jamais une description non vide. */
+  const commentUpdates = (() => {
+    const seen = new Set<string>()
+    const out: { id: number; date: string; description: string }[] = []
+    for (const t of existing) {
+      const { date } = splitKimaiDate(t.begin)
+      if (
+        t.project !== settings.githubDefaultProjectId ||
+        t.activity !== settings.githubDefaultActivityId ||
+        seen.has(date) ||
+        (t.description ?? '').trim() !== ''
+      )
+        continue
+      const description = detailLinesText(githubLinesByDay.get(date) ?? []).slice(0, 500)
+      if (!description) continue
+      seen.add(date)
+      out.push({ id: t.id, date, description })
+    }
+    return out
+  })()
   const allDrafts = useMemo(
     () =>
       applyEntryOverrides(
@@ -773,6 +793,12 @@ export default function WeekView({
             }
           })}
           onRemoveRow={(key) => setRemovedKeys((k) => [...k, key])}
+          commentUpdates={commentUpdates}
+          onApplyComments={async () => {
+            if (!client) return
+            for (const u of commentUpdates) await client.updateTimesheetDescription(u.id, u.description)
+            await reload()
+          }}
           onDeleteSynced={async (id) => {
             if (!client) return
             await client.deleteTimesheet(id)

@@ -122,13 +122,19 @@ function detailText(list: DraftEntry[]): string {
   for (const e of list)
     for (const l of e.details ?? [])
       if (!lines.some((x) => x.section === l.section && x.text === l.text)) lines.push(l);
-  const sections = (["Commits", "Reviews"] as const).flatMap((section) => {
-    const items = lines.filter((l) => l.section === section).map((l) => `  ${l.text}`);
-    return items.length > 0 ? [section, ...items] : [];
-  });
   const plain = [...new Set(list.filter((e) => !e.details?.length).map((e) => e.label))];
-  const parts = [...sections, ...(plain.length > 0 ? [plain.join(" · ")] : [])];
+  const parts = [detailLinesText(lines), ...(plain.length > 0 ? [plain.join(" · ")] : [])].filter(Boolean);
   return parts.join("\n").slice(0, 500);
+}
+
+/** « Commits » puis « Reviews » avec leurs lignes, pour une description Kimai. */
+export function detailLinesText(lines: DetailLine[]): string {
+  return (["Commits", "Reviews"] as const)
+    .flatMap((section) => {
+      const items = lines.filter((l) => l.section === section).map((l) => `  ${l.text}`);
+      return items.length > 0 ? [section, ...items] : [];
+    })
+    .join("\n");
 }
 
 /**

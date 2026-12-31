@@ -31,6 +31,8 @@ export default function SendReviewModal({
   synced,
   onRemoveRow,
   onDeleteSynced,
+  commentUpdates,
+  onApplyComments,
   referential,
   onAssign,
   overLimit,
@@ -54,7 +56,9 @@ export default function SendReviewModal({
   synced: { id: number; date: string; start: string; minutes: number; label: string }[];
   /** Retire une ligne du récapitulatif (elle ne sera pas envoyée). */
   onRemoveRow: (key: string) => void;
-  /** Supprime une entrée dans Kimai (après confirmation). */
+  /** Entrées Kimai sans commentaire, à compléter avec les PRs / commentaires GitHub du jour. */
+  commentUpdates: { id: number; date: string; description: string }[];
+  onApplyComments: () => Promise<void>;
   onDeleteSynced: (id: number) => Promise<void>;
   /** Référentiel Kimai, pour affecter un projet / activité aux lignes non rattachées. */
   referential: Referential | null;
@@ -197,6 +201,15 @@ export default function SendReviewModal({
                 <p className="send-note">
                   {plural(incomplete.length, "entrée incomplète", "entrées incomplètes")} (sans projet ou activité) ne
                   {incomplete.length > 1 ? " seront" : " sera"} pas envoyée{incomplete.length > 1 ? "s" : ""}.
+                </p>
+              )}
+              {commentUpdates.length > 0 && (
+                <p className="send-note">
+                  {plural(commentUpdates.length, "entrée Kimai sans commentaire", "entrées Kimai sans commentaire")} :
+                  elles peuvent recevoir les PRs et commentaires GitHub du jour.{" "}
+                  <button type="button" disabled={sending} onClick={() => void onApplyComments()}>
+                    Ajouter les commentaires aux entrées existantes
+                  </button>
                 </p>
               )}
               {overLimit.length > 0 && (
