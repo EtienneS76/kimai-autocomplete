@@ -72,7 +72,7 @@ export default function PreferencesView({ settings, referential, onChange, only 
             />
             Inclure le détail (issues, réunions) dans la description Kimai
           </label>,
-          "Activé, la description liste les issues et réunions du jour : Kimai fera alors une ligne par description différente.",
+          "Activé, la description range les commits et les reviews du jour (avec les issues liées) sous « Commits » et « Reviews ». Les réunions restent en libellés.",
         )}
 
         {card(

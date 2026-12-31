@@ -37,6 +37,14 @@ export interface DraftEntry {
   source: Source;
   kimaiProjectId?: number;
   kimaiActivityId?: number;
+  /** Lignes de détail GitHub (commits / reviews) pour la description Kimai. */
+  details?: DetailLine[];
+}
+
+/** Ligne de détail de la description Kimai, rangée sous « Commits » ou « Reviews ». */
+export interface DetailLine {
+  section: "Commits" | "Reviews";
+  text: string;
 }
 
 export interface Settings {
@@ -69,6 +77,7 @@ export const DEFAULT_SETTINGS: Settings = {
   kimaiUrl: "",
   kimaiToken: "",
   dailyTargetHours: 7.5,
+  kimaiIncludeDetail: true,
   workDays: [1, 2, 3, 4, 5],
   calendarIcsUrl: "",
   calendarOwnerEmail: "",
