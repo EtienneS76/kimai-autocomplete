@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSendBatch, fragmentedInKimai } from "./sendBatch";
+import { buildSendBatch, fragmentedInKimai, mergedFragment, overDailyLimit } from "./sendBatch";
 import { planWeek } from "./sync";
 import type { DraftEntry } from "./types";
 import type { KimaiTimesheet } from "./kimai";
@@ -24,6 +24,35 @@ describe("envoi regroupé vers Kimai", () => {
     d({ id: "c", start: "14:00", durationMinutes: 60, label: "#1 A" }),
     d({ id: "next", date: "2026-11-24", start: "09:00", durationMinutes: 60, label: "#3" }),
   ];
+
+  it("description en sections Commits / Reviews, libellés sans détail après", () => {
+    const sectioned = [
+      d({ id: "g1", start: "09:00", durationMinutes: 60, label: "#1 A", details: [{ section: "Commits", text: "#1 A" }] }),
+      d({ id: "g2", start: "10:00", durationMinutes: 30, label: "#2 B", details: [{ section: "Reviews", text: "#2 B" }, { section: "Commits", text: "#1 A" }] }),
+      d({ id: "m", start: "11:00", durationMinutes: 30, label: "Daily", source: "calendar" }),
+    ];
+    const [entry] = buildSendBatch(planWeek(sectioned, []), { includeDetail: true });
+    expect(entry.payload.description).toBe("Commits\n  #1 A\nReviews\n  #2 B\nDaily");
+  });
+
+  it("une entrée déjà dans Kimai dont la description change est mise à jour, sans recréation", () => {
+    const existing: KimaiTimesheet[] = [
+      { id: 42, begin: "2026-11-23T09:00:00+0100", end: "2026-11-23T16:30:00+0100", duration: 27000, project: 1, activity: 2, description: "", tags: [] },
+    ];
+    const drafts = [d({ id: "g1", start: "09:00", durationMinutes: 450, label: "#1 A", details: [{ section: "Commits", text: "#1 A" }] })];
+    const batch = buildSendBatch(planWeek(drafts, existing), { includeDetail: true, existing });
+    expect(batch).toHaveLength(1);
+    expect(batch[0]).toMatchObject({ updateId: 42 });
+    expect(batch[0].payload.description).toBe("Commits\n  #1 A");
+  });
+
+  it("une entrée déjà dans Kimai avec la même description n'est pas renvoyée", () => {
+    const existing: KimaiTimesheet[] = [
+      { id: 42, begin: "2026-11-23T09:00:00+0100", end: "2026-11-23T16:30:00+0100", duration: 27000, project: 1, activity: 2, description: "Commits\n  #1 A", tags: [] },
+    ];
+    const drafts = [d({ id: "g1", start: "09:00", durationMinutes: 450, label: "#1 A", details: [{ section: "Commits", text: "#1 A" }] })];
+    expect(buildSendBatch(planWeek(drafts, existing), { includeDetail: true, existing })).toEqual([]);
+  });
 
   it("une entrée par jour + projet + activité, durées additionnées, sans chevauchement", () => {
     const batch = buildSendBatch(planWeek(drafts, []));
@@ -67,5 +96,35 @@ describe("envoi regroupé vers Kimai", () => {
       { id: 3, begin: "2026-11-24T10:00:00+0100", end: null, duration: 1800, project: 1, activity: 2, tags: [] },
     ];
     expect(fragmentedInKimai(existing)).toEqual([{ date: "2026-11-23", project: 1, activity: 2, count: 2 }]);
+  });
+
+  it("signale un jour dont le total (déjà dans Kimai + nouvelles entrées) dépasse la cible", () => {
+    const existing: KimaiTimesheet[] = [
+      { id: 1, begin: "2026-11-23T09:00:00+0100", end: null, duration: 5 * 3600, project: 9, activity: 9, tags: [] },
+    ];
+    const batch = buildSendBatch(planWeek([d({ id: "n", start: "15:00", durationMinutes: 180, label: "X" })], existing));
+    expect(overDailyLimit(batch, existing, 450)).toEqual([{ date: "2026-11-23", total: 300 + 180 }]);
+    expect(overDailyLimit(batch, existing, 480)).toEqual([]);
+  });
+
+  it("un dépassement déjà présent dans Kimai ne bloque pas une simple mise à jour de description", () => {
+    const existing: KimaiTimesheet[] = [
+      { id: 1, begin: "2026-11-23T09:00:00+0100", end: null, duration: 9 * 3600, project: 1, activity: 2, description: "", tags: [] },
+    ];
+    const batch = buildSendBatch(planWeek([d({ id: "g", start: "09:00", durationMinutes: 30, label: "X", details: [{ section: "Commits", text: "X" }] })], existing), {
+      includeDetail: true,
+      existing,
+    });
+    expect(batch.every((b) => b.updateId !== undefined)).toBe(true);
+    expect(overDailyLimit(batch, existing, 450)).toEqual([]);
+  });
+
+  it("regroupe des lignes fragmentées : première heure, durée totale, descriptions uniques", () => {
+    const group: KimaiTimesheet[] = [
+      { id: 1, begin: "2026-11-23T10:00:00+0100", end: null, duration: 1800, project: 9, activity: 9, description: "B", tags: [] },
+      { id: 2, begin: "2026-11-23T09:00:00+0100", end: null, duration: 3600, project: 9, activity: 9, description: "A", tags: [] },
+      { id: 3, begin: "2026-11-23T11:00:00+0100", end: null, duration: 1800, project: 9, activity: 9, description: "A", tags: [] },
+    ];
+    expect(mergedFragment(group)).toMatchObject({ begin: "2026-11-23T09:00:00", end: "2026-11-23T11:00:00", description: "A\nB" });
   });
 });

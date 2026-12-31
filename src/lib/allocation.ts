@@ -1,7 +1,7 @@
 import { minutesToTime, timeToMinutes } from "./dates";
 import { SIGNAL_WEIGHT, type GhIssue, type GhSignal } from "./github";
 import { normalizeText, projectGroup, type Referential } from "./referential";
-import type { DraftEntry } from "./types";
+import type { DetailLine, DraftEntry } from "./types";
 
 /** Créneau déjà occupé (entrée Kimai, pattern, réunion, absence…). */
 export interface Busy {
@@ -28,30 +28,37 @@ export interface Bucket {
   weight: number;
   /** Libellés d'issues, du plus actif au moins actif. */
   labels: string[];
+  /** Lignes de détail (commits / reviews) des signaux du paquet, pour la description Kimai. */
+  lines: DetailLine[];
 }
 
 /** Paquets du jour : prorata des signaux, sinon issues « In progress » à parts égales, sinon « À trier ». */
 export function dayBuckets(date: string, signals: GhSignal[], issues: GhIssue[]): Bucket[] {
   const day = signals.filter((s) => s.date === date);
-  const byProject = new Map<string, { weight: number; labels: Map<string, number> }>();
-  const add = (project: string | null, weight: number, label: string) => {
+  const byProject = new Map<string, { weight: number; labels: Map<string, number>; lines: DetailLine[] }>();
+  const add = (project: string | null, weight: number, label: string, line?: DetailLine) => {
     const key = project ?? UNSORTED;
-    const b = byProject.get(key) ?? { weight: 0, labels: new Map() };
+    const b = byProject.get(key) ?? { weight: 0, labels: new Map<string, number>(), lines: [] as DetailLine[] };
     b.weight += weight;
     b.labels.set(label, (b.labels.get(label) ?? 0) + weight);
+    if (line && !b.lines.some((l) => l.section === line.section && l.text === line.text)) b.lines.push(line);
     byProject.set(key, b);
   };
   if (day.length) {
-    for (const s of day) add(s.project, SIGNAL_WEIGHT[s.kind], s.label);
+    for (const s of day) {
+      const section: DetailLine["section"] = s.kind === "review" || s.kind === "comment" ? "Reviews" : "Commits";
+      add(s.project, SIGNAL_WEIGHT[s.kind], s.label, { section, text: s.label });
+    }
   } else {
     for (const i of issues.filter((i) => isInProgress(i.status))) add(i.project, 1, `#${i.number} ${i.title}`);
   }
-  if (byProject.size === 0) return [{ project: null, weight: 1, labels: [] }];
+  if (byProject.size === 0) return [{ project: null, weight: 1, labels: [], lines: [] }];
   return [...byProject]
     .map(([key, b]) => ({
       project: key === UNSORTED ? null : key,
       weight: b.weight,
       labels: [...b.labels].sort((x, y) => y[1] - x[1]).map(([l]) => l),
+      lines: b.lines,
     }))
     .sort((a, b) => b.weight - a.weight || String(a.project).localeCompare(String(b.project)));
 }
@@ -154,6 +161,8 @@ export interface AllocatedDay {
   /** Jour à venir : rien n'est proposé. */
   future?: boolean;
   buckets: AllocatedBucket[];
+  /** Lignes de détail GitHub du jour (même si le temps restant est nul), pour les compléments. */
+  lines: DetailLine[];
 }
 
 /** Applique les associations directes : le signal ou l'issue passe dans un paquet à part. */
@@ -174,9 +183,13 @@ function withOverrides(input: AllocationInput): AllocationInput {
   const own = (ref: string) => o[ref]?.kimaiProjectId !== undefined;
   for (const [ref, m] of Object.entries(o)) if (own(ref)) mapping[overrideKey(ref)] = m;
   if (hasDefault) mapping[DEFAULT_KEY] = def!;
-  // Priorité : issue reliée directement > projet GitHub > projet par défaut (issues sans projet GitHub).
+  // Priorité : issue reliée directement > projet GitHub relié à Kimai > projet par défaut (sans projet GitHub, ou projet GitHub non relié).
   const route = (ref: string, project: string | null) =>
-    own(ref) ? overrideKey(ref) : project === null && hasDefault ? DEFAULT_KEY : project;
+    own(ref)
+      ? overrideKey(ref)
+      : hasDefault && (project === null || mapping[project]?.kimaiProjectId === undefined)
+        ? DEFAULT_KEY
+        : project;
   return {
     ...input,
     mapping,
@@ -194,6 +207,15 @@ export function allocateGithub(input: AllocationInput): DraftEntry[] {
   return allocateGithubDetailed(input).drafts;
 }
 
+/** Lignes de détail (commits / reviews) de tous les signaux d'un jour, dédoublonnées. */
+function linesOf(input: { signals: GhSignal[]; issues: GhIssue[] }, date: string): DetailLine[] {
+  const lines: DetailLine[] = [];
+  for (const b of dayBuckets(date, input.signals, input.issues))
+    for (const l of b.lines)
+      if (!lines.some((x) => x.section === l.section && x.text === l.text)) lines.push(l);
+  return lines;
+}
+
 /** Comme allocateGithub, avec en plus le détail par jour et par paquet (pour le rapport). */
 export function allocateGithubDetailed(raw: AllocationInput): { drafts: DraftEntry[]; days: AllocatedDay[] } {
   const input = withOverrides(raw);
@@ -205,11 +227,11 @@ export function allocateGithubDetailed(raw: AllocationInput): { drafts: DraftEnt
     const remaining = input.targetMinutes - used;
     const noSignal = !input.signals.some((s) => s.date === date);
     if (input.today && date > input.today) {
-      days.push({ date, remaining: 0, noSignal, future: true, buckets: [] });
+      days.push({ date, remaining: 0, noSignal, future: true, buckets: [], lines: [] });
       continue;
     }
     if (remaining < QUARTER) {
-      days.push({ date, remaining: 0, noSignal, buckets: [] });
+      days.push({ date, remaining: 0, noSignal, buckets: [], lines: linesOf(input, date) });
       continue;
     }
     const buckets = dayBuckets(date, input.signals, input.issues);
@@ -218,6 +240,7 @@ export function allocateGithubDetailed(raw: AllocationInput): { drafts: DraftEnt
       date,
       remaining,
       noSignal,
+      lines: linesOf(input, date),
       buckets: buckets.map((b, i) => {
         const m = b.project !== null ? input.mapping[b.project] : undefined;
         return { ...b, minutes: minutes[i], kimaiProjectId: m?.kimaiProjectId, kimaiActivityId: m?.kimaiActivityId };
@@ -243,6 +266,7 @@ export function allocateGithubDetailed(raw: AllocationInput): { drafts: DraftEnt
           source: "github",
           kimaiProjectId: map?.kimaiProjectId,
           kimaiActivityId: map?.kimaiActivityId,
+          details: b.lines.length > 0 ? b.lines : undefined,
         });
         need -= take;
         if (s + take >= e) slots = slots.slice(1);

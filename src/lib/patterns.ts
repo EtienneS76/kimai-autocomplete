@@ -38,6 +38,8 @@ interface FillRequest {
   source: DraftEntry["source"];
   kimaiProjectId?: number;
   kimaiActivityId?: number;
+  /** Durée fixe saisie pour un complément ; absent = part du temps restant. */
+  minutes?: number;
 }
 
 /** Minutes réellement occupées dans la journée (les chevauchements ne comptent qu'une fois). */
@@ -88,12 +90,22 @@ export function expandFills(
     const dayRequests = requests.filter((r) => r.date === date);
     const remaining = Math.max(0, targetMinutes - occupiedMinutes(date, busy));
     if (remaining === 0) continue;
-    const baseShare = Math.floor(remaining / dayRequests.length);
-    let left = remaining % dayRequests.length;
+    // Durée fixe (complément saisi) d'abord, dans la limite du temps restant ; le reste se partage.
+    const shares = new Map<string, number>();
+    let left = remaining;
+    for (const r of dayRequests.filter((r) => r.minutes !== undefined)) {
+      const s = Math.min(r.minutes!, left);
+      shares.set(r.id, s);
+      left -= s;
+    }
+    const flexible = dayRequests.filter((r) => r.minutes === undefined);
+    const baseShare = Math.floor(left / Math.max(flexible.length, 1));
+    let extra = flexible.length > 0 ? left % flexible.length : 0;
+    for (const r of flexible) shares.set(r.id, baseShare + (extra-- > 0 ? 1 : 0));
     const dayBusy = busy.filter((b) => b.date === date);
 
     dayRequests.forEach((request) => {
-      const share = baseShare + (left-- > 0 ? 1 : 0);
+      const share = shares.get(request.id) ?? 0;
       if (share <= 0) return;
       const preferred = timeToMinutes(request.start);
       let slots = [

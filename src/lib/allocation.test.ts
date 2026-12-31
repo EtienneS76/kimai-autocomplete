@@ -52,9 +52,17 @@ describe("dayBuckets", () => {
       ["API", 1],
       ["Navette", 1],
     ]);
-    expect(dayBuckets("2026-11-25", [], [issues[2]])).toEqual([{ project: null, weight: 1, labels: [] }]);
+    expect(dayBuckets("2026-11-25", [], [issues[2]])).toEqual([{ project: null, weight: 1, labels: [], lines: [] }]);
     expect(isInProgress("🔥 In progress")).toBe(true);
     expect(isInProgress("🔧 Technical review")).toBe(false);
+  });
+
+  it("range les lignes de détail par section : commits d'un côté, reviews et commentaires de l'autre", () => {
+    const b = dayBuckets("2026-11-24", [sig("2026-11-24", "API", "commit", 1), sig("2026-11-24", "API", "review", 2), sig("2026-11-24", "API", "comment", 2)], issues);
+    expect(b[0].lines).toEqual([
+      { section: "Commits", text: "#1 Issue 1" },
+      { section: "Reviews", text: "#2 Issue 2" },
+    ]);
   });
 });
 
@@ -281,6 +289,20 @@ describe("projet par défaut", () => {
     });
     expect(days[0].buckets.map((b) => b.kimaiProjectId).sort()).toEqual([1, 5, 9]);
     expect(days[0].buckets.every((b) => b.kimaiActivityId !== undefined)).toBe(true);
+  });
+
+  it("un projet GitHub sans correspondance Kimai part sur le projet par défaut, avec ses lignes", () => {
+    const { days } = allocateGithubDetailed({
+      days: ["2026-11-24"],
+      targetMinutes: 60,
+      busy: [],
+      signals: [{ date: "2026-11-24", kind: "review", project: "Inconnu", ref: "r#1", label: "#1 PR" }],
+      issues: [],
+      mapping: {},
+      issueOverrides: {},
+      defaultAssignment: { kimaiProjectId: 9, kimaiActivityId: 10 },
+    });
+    expect(days[0].buckets.map((b) => b.kimaiProjectId)).toEqual([9]);
   });
 
   it("sans projet par défaut complet, l'issue reste à définir", () => {

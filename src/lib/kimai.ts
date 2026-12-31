@@ -176,6 +176,16 @@ export class KimaiClient {
   createTimesheet(t: NewTimesheet): Promise<KimaiTimesheet> {
     return this.request("POST", "/timesheets", undefined, t);
   }
+
+  /** Supprime une entrée Kimai (utilisé pour regrouper des lignes fragmentées). */
+  deleteTimesheet(id: number): Promise<unknown> {
+    return this.request("DELETE", `/timesheets/${id}`);
+  }
+
+  /** Met à jour la description d'une entrée déjà présente dans Kimai. */
+  updateTimesheetDescription(id: number, description: string): Promise<KimaiTimesheet> {
+    return this.request("PATCH", `/timesheets/${id}`, undefined, { description });
+  }
 }
 
 function errorText(e: unknown): string {

@@ -3,7 +3,7 @@ import PageHeader from './PageHeader'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { kimaiDayUrl, kimaiWeekUrl } from '../lib/url'
 import SendReviewModal, { type SendResult } from './SendReviewModal'
-import { buildSendBatch, fragmentedInKimai } from '../lib/sendBatch'
+import { buildSendBatch, detailLinesText, fragmentGroups, fragmentedInKimai, mergedFragment, overDailyLimit } from '../lib/sendBatch'
 import { kimaiFromSettings } from '../lib/client'
 import {
   formatDuration,
@@ -23,7 +23,7 @@ import WeekNavigator from './WeekNavigator'
 import LoadingOverlay from './LoadingOverlay'
 import SyncButton from './SyncButton'
 import {
-  allocateGithub,
+  allocateGithubDetailed,
   type GithubMapping,
   type IssueOverrides,
 } from '../lib/allocation'
@@ -173,6 +173,7 @@ export default function WeekView({
   onMonday: setMonday,
 }: Props) {
   const [existing, setExisting] = useState<KimaiTimesheet[]>([])
+  const [descOverrides, setDescOverrides] = useState<Record<string, string>>({})
   const [loadError, setLoadError] = useState<string | null>(null)
   const [events, setEvents] = useState<CalendarEvent[]>([])
   const [calendarError, setCalendarError] = useState<string | null>(null)
@@ -256,9 +257,9 @@ export default function WeekView({
         : [...absences, date].sort(),
     )
   // GitHub : le temps restant de chaque jour ouvré non absent, réparti selon l'activité.
-  const githubDrafts = useMemo(() => {
-    if (!github) return []
-    return allocateGithub({
+  const githubAlloc = useMemo(() => {
+    if (!github) return { drafts: [] as DraftEntry[], days: [] }
+    return allocateGithubDetailed({
       days: githubDays(monday, settings, absences),
       targetMinutes: Math.round(settings.dailyTargetHours * 60),
       busy: busyFrom(existing, draftsWithFills),
@@ -286,12 +287,51 @@ export default function WeekView({
     githubMapping,
     issueOverrides,
   ])
+  const githubDrafts = githubAlloc.drafts
+  /** Détail GitHub de chaque jour : rattaché aux compléments du jour, même si GitHub n'a plus de temps à placer. */
+  const githubLinesByDay = useMemo(
+    () => new Map(githubAlloc.days.map((d) => [d.date, d.lines])),
+    [githubAlloc],
+  )
+  /** Entrées Kimai déjà saisies (projet + activité par défaut) à compléter avec les PRs / commentaires du jour. Jamais une description non vide. */
+  const commentUpdates = (() => {
+    const seen = new Set<string>()
+    const out: { id: number; date: string; description: string }[] = []
+    for (const t of existing) {
+      const { date } = splitKimaiDate(t.begin)
+      if (
+        t.project !== settings.githubDefaultProjectId ||
+        t.activity !== settings.githubDefaultActivityId ||
+        seen.has(date) ||
+        (t.description ?? '').trim() !== ''
+      )
+        continue
+      const description = detailLinesText(githubLinesByDay.get(date) ?? []).slice(0, 500)
+      if (!description) continue
+      seen.add(date)
+      out.push({ id: t.id, date, description })
+    }
+    return out
+  })()
   const allDrafts = useMemo(
     () =>
-      applyEntryOverrides([...draftsWithFills, ...githubDrafts], entryOverrides).sort(
-        (a, b) => (a.date + a.start).localeCompare(b.date + b.start),
-      ),
-    [draftsWithFills, githubDrafts, entryOverrides],
+      applyEntryOverrides(
+        [...draftsWithFills, ...githubDrafts].map((d) => {
+          if (d.source !== 'manual') return d
+          const withLines = d.details ? d : { ...d, details: githubLinesByDay.get(d.date) }
+          return withLines.kimaiProjectId === undefined &&
+            settings.githubDefaultProjectId !== undefined &&
+            settings.githubDefaultActivityId !== undefined
+            ? {
+                ...withLines,
+                kimaiProjectId: settings.githubDefaultProjectId,
+                kimaiActivityId: settings.githubDefaultActivityId,
+              }
+            : withLines
+        }),
+        entryOverrides,
+      ).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start)),
+    [draftsWithFills, githubDrafts, githubLinesByDay, entryOverrides, settings],
   )
   const plan = useMemo(
     () => planWeek(allDrafts, existing),
@@ -303,9 +343,19 @@ export default function WeekView({
   const excludedDays = daysToSend.filter((d) => !checkedDays.includes(d))
   /** Plan restreint aux jours cochés : c'est lui qui est récapitulé et envoyé. */
   const planToSend = planForDays(plan, excludedDays)
-  const toSend = planToSend.filter((p) => p.status === 'to_send')
-  /** Ce qui sera réellement envoyé : une entrée par jour + projet + activité (description vide par défaut). */
-  const batch = buildSendBatch(toSend, { includeDetail: !!settings.kimaiIncludeDetail })
+  const rawBatch = buildSendBatch(
+    planToSend.filter((p) => p.status === 'to_send' || p.status === 'already_in_kimai'),
+    { includeDetail: !!settings.kimaiIncludeDetail, existing },
+  )
+  /** Ce qui sera réellement envoyé : descriptions modifiées dans le récapitulatif, par entrée. */
+  const batch = rawBatch.map((b) =>
+    descOverrides[b.key] === undefined
+      ? b
+      : { ...b, payload: { ...b.payload, description: descOverrides[b.key] } },
+  )
+  /** Jours dont le total (déjà dans Kimai + ce qui sera créé) dépasserait la cible quotidienne. */
+  const dailyLimit = settings.dailyTargetHours * 60
+  const overLimit = overDailyLimit(batch, existing, dailyLimit)
   const toggleSendDay = (date: string) =>
     onSendChoices({ ...sendChoices, [date]: !isDayChecked(date, daysToSend, sendChoices) })
   const allDaysBox = useRef<HTMLInputElement>(null)
@@ -468,14 +518,28 @@ export default function WeekView({
         : 'activity'
     setOpenRequest((r) => ({ key: c.key, target, n: (r?.n ?? 0) + 1 }))
   }
-  const completeDay = (date: string) => {
+  const [commenting, setCommenting] = useState<string | null>(null)
+  const [commentText, setCommentText] = useState('')
+  const [commentMinutes, setCommentMinutes] = useState('')
+  const completeDay = (date: string, comment: string, minutes: number) => {
     const fill: ManualFill = {
       id: `manual-fill:${crypto.randomUUID()}`,
       date,
       start: '09:00',
-      label: 'Complément du jour',
+      label: comment || 'Complément du jour',
+      minutes,
     }
     onManualFills([...manualFills, fill])
+    if (settings.githubDefaultProjectId !== undefined && settings.githubDefaultActivityId !== undefined) {
+      onEntryOverrides({
+        ...entryOverrides,
+        [fill.id]: {
+          kimaiProjectId: settings.githubDefaultProjectId,
+          kimaiActivityId: settings.githubDefaultActivityId,
+        },
+      })
+      return
+    }
     setOpenRequest((r) => ({
       key: `${fill.id}:0`,
       target: 'project',
@@ -587,7 +651,8 @@ export default function WeekView({
     const out: SendResult[] = []
     for (const b of batch) {
       try {
-        await client.createTimesheet(b.payload)
+        if (b.updateId !== undefined) await client.updateTimesheetDescription(b.updateId, b.payload.description ?? '')
+        else await client.createTimesheet(b.payload)
         out.push({ id: b.key, ok: true })
       } catch (e) {
         out.push({ id: b.key, ok: false, message: errorText(e) })
@@ -609,6 +674,19 @@ export default function WeekView({
     setResults(out)
     setSending(false)
     sendingRef.current = false
+    await reload()
+  }
+
+  /**
+   * Regroupe les lignes fragmentées de Kimai : crée l'entrée unique, puis supprime les originaux.
+   * L'entrée est créée d'abord : si la création échoue, rien n'est supprimé.
+   */
+  const mergeFragments = async () => {
+    if (!client) return
+    for (const group of fragmentGroups(existing)) {
+      await client.createTimesheet(mergedFragment(group))
+      for (const t of group) await client.deleteTimesheet(t.id)
+    }
     await reload()
   }
 
@@ -702,11 +780,35 @@ export default function WeekView({
           batch={batch}
           incomplete={planToSend.filter((p) => p.status === 'unmapped')}
           fragments={fragmentedInKimai(existing).length}
+          onMergeFragments={() => mergeFragments()}
+          synced={existing.map((t) => {
+            const { date, start } = splitKimaiDate(t.begin)
+            return {
+              id: t.id,
+              date,
+              start,
+              minutes: Math.round((t.duration ?? 0) / 60),
+              label: t.description || labelFor(t.project, t.activity),
+            }
+          })}
+          commentUpdates={commentUpdates}
+          onApplyComments={async () => {
+            if (!client) return
+            for (const u of commentUpdates) await client.updateTimesheetDescription(u.id, u.description)
+            await reload()
+          }}
           labelFor={labelFor}
           sending={sending}
           results={results}
           onConfirm={() => void send()}
           onClose={() => setReviewOpen(false)}
+          onDescriptionChange={(key, description) =>
+            setDescOverrides((o) => ({ ...o, [key]: description }))
+          }
+          referential={referential}
+          onAssign={(entry, p, a) => assign(entry, p, a)}
+          overLimit={overLimit}
+          dailyLimit={dailyLimit}
         />
       )}
 
@@ -837,13 +939,56 @@ export default function WeekView({
                         </div>
                         {!absent && m.remaining > 0 && (
                           <div className='plan-time-actions'>
-                            <button
-                              type='button'
-                              className='plan-fill-button'
-                              onClick={() => completeDay(date)}
-                            >
-                              Compléter
-                            </button>
+                            {commenting === date ? (
+                              <form
+                                className='plan-comment-form'
+                                onSubmit={(e) => {
+                                  e.preventDefault()
+                                  const minutes = Math.round(Number(commentMinutes))
+                                  if (!(minutes > 0)) return
+                                  completeDay(date, commentText.trim(), minutes)
+                                  setCommenting(null)
+                                  setCommentText('')
+                                }}
+                              >
+                                <label className='plan-comment-duration'>
+                                  Temps (min)
+                                  <input
+                                    type='number'
+                                    min={1}
+                                    step={15}
+                                    value={commentMinutes}
+                                    onChange={(e) => setCommentMinutes(e.target.value)}
+                                  />
+                                </label>
+                                <textarea
+                                  autoFocus
+                                  rows={2}
+                                  placeholder='Commentaire envoyé à Kimai (facultatif)'
+                                  value={commentText}
+                                  onChange={(e) => setCommentText(e.target.value)}
+                                />
+                                <div className='plan-comment-actions'>
+                                  <button type='button' onClick={() => setCommenting(null)}>
+                                    Annuler
+                                  </button>
+                                  <button type='submit' className='plan-fill-button'>
+                                    Ajouter
+                                  </button>
+                                </div>
+                              </form>
+                            ) : (
+                              <button
+                                type='button'
+                                className='plan-fill-button'
+                                onClick={() => {
+                                  setCommenting(date)
+                                  setCommentMinutes(String(m.remaining))
+                                }}
+                              >
+                                Définir le temps manquant
+                              </button>
+                            )}
                           </div>
                         )}
                         {parts.length > 1 && (

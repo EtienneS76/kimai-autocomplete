@@ -47,4 +47,12 @@ describe("sync", () => {
     expect(plan.map((p) => p.status)).toEqual(["already_in_kimai", "unmapped", "to_send"]);
     expect(plan[2].payload?.begin).toBe("2026-11-25T09:30:00");
   });
+
+  it("un complément manuel reste à envoyer même si le même projet + activité existe déjà ce jour-là", () => {
+    const existing: KimaiTimesheet[] = [
+      { id: 1, begin: "2026-11-26T09:30:00+0100", end: null, duration: 1800, project: 3, activity: 7, tags: [] },
+    ];
+    const fill: DraftEntry = { ...daily, id: "manual-fill:abc:0", source: "manual" };
+    expect(planWeek([fill], existing)[0].status).toBe("to_send");
+  });
 });
