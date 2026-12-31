@@ -209,7 +209,7 @@ export function dayVeil(opts: {
 }): "kimai" | "complete" | null {
   const total = opts.recorded + opts.pending + opts.toDefine;
   if (opts.target <= 0 || total < opts.target || opts.toDefine > 0) return null;
-  if (opts.pending === 0 && opts.recorded > 0) return "kimai";
+  if (opts.pending === 0 && opts.recorded > 0) return opts.unlocked ? null : "kimai";
   if (opts.absent || opts.unlocked) return null;
   return "complete";
 }
