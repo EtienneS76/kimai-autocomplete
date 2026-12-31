@@ -478,6 +478,15 @@ export default function WeekView({
       label: comment || 'Complément du jour',
     }
     onManualFills([...manualFills, fill])
+    if (settings.githubDefaultProjectId !== undefined && settings.githubDefaultActivityId !== undefined) {
+      onEntryOverrides({
+        ...entryOverrides,
+        [fill.id]: {
+          kimaiProjectId: settings.githubDefaultProjectId,
+          kimaiActivityId: settings.githubDefaultActivityId,
+        },
+      })
+    }
     setOpenRequest((r) => ({
       key: `${fill.id}:0`,
       target: 'project',
