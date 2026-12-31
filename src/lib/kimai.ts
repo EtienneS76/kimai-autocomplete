@@ -176,6 +176,11 @@ export class KimaiClient {
   createTimesheet(t: NewTimesheet): Promise<KimaiTimesheet> {
     return this.request("POST", "/timesheets", undefined, t);
   }
+
+  /** Met à jour la description d'une entrée déjà présente dans Kimai. */
+  updateTimesheetDescription(id: number, description: string): Promise<KimaiTimesheet> {
+    return this.request("PATCH", `/timesheets/${id}`, undefined, { description });
+  }
 }
 
 function errorText(e: unknown): string {

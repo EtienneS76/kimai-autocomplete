@@ -35,6 +35,25 @@ describe("envoi regroupé vers Kimai", () => {
     expect(entry.payload.description).toBe("Commits\n  #1 A\nReviews\n  #2 B\nDaily");
   });
 
+  it("une entrée déjà dans Kimai dont la description change est mise à jour, sans recréation", () => {
+    const existing: KimaiTimesheet[] = [
+      { id: 42, begin: "2026-11-23T09:00:00+0100", end: "2026-11-23T16:30:00+0100", duration: 27000, project: 1, activity: 2, description: "", tags: [] },
+    ];
+    const drafts = [d({ id: "g1", start: "09:00", durationMinutes: 450, label: "#1 A", details: [{ section: "Commits", text: "#1 A" }] })];
+    const batch = buildSendBatch(planWeek(drafts, existing), { includeDetail: true, existing });
+    expect(batch).toHaveLength(1);
+    expect(batch[0]).toMatchObject({ updateId: 42 });
+    expect(batch[0].payload.description).toBe("Commits\n  #1 A");
+  });
+
+  it("une entrée déjà dans Kimai avec la même description n'est pas renvoyée", () => {
+    const existing: KimaiTimesheet[] = [
+      { id: 42, begin: "2026-11-23T09:00:00+0100", end: "2026-11-23T16:30:00+0100", duration: 27000, project: 1, activity: 2, description: "Commits\n  #1 A", tags: [] },
+    ];
+    const drafts = [d({ id: "g1", start: "09:00", durationMinutes: 450, label: "#1 A", details: [{ section: "Commits", text: "#1 A" }] })];
+    expect(buildSendBatch(planWeek(drafts, existing), { includeDetail: true, existing })).toEqual([]);
+  });
+
   it("une entrée par jour + projet + activité, durées additionnées, sans chevauchement", () => {
     const batch = buildSendBatch(planWeek(drafts, []));
     expect(batch.map((b) => `${b.date} ${b.kimaiProjectId}/${b.kimaiActivityId} ${b.start} ${b.durationMinutes}`)).toEqual([

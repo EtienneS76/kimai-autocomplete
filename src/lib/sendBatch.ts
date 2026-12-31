@@ -1,6 +1,6 @@
 import { minutesToTime, timeToMinutes } from "./dates";
 import type { KimaiTimesheet, NewTimesheet } from "./kimai";
-import { splitKimaiDate, type PlannedEntry } from "./sync";
+import { splitKimaiDate, type PlannedEntry, type PlanStatus } from "./sync";
 import { AUTOFILL_TAG, type DetailLine, type DraftEntry, type Source } from "./types";
 
 /**
@@ -20,6 +20,8 @@ export interface BatchEntry {
   sources: Source[];
   /** Entrées du brouillon regroupées ici. */
   entryIds: string[];
+  /** Entrée Kimai existante à mettre à jour (description) au lieu d'en créer une. */
+  updateId?: number;
   payload: NewTimesheet;
 }
 
@@ -28,10 +30,15 @@ export interface BatchEntry {
  * bout à bout à partir de la première heure de début du jour (ordre d'apparition), sans chevauchement.
  * Description vide par défaut ; avec `includeDetail`, la liste des libellés.
  */
-export function buildSendBatch(toSend: PlannedEntry[], opts: { includeDetail?: boolean } = {}): BatchEntry[] {
+export function buildSendBatch(
+  toSend: PlannedEntry[],
+  opts: { includeDetail?: boolean; existing?: KimaiTimesheet[] } = {},
+): BatchEntry[] {
   const byDay = new Map<string, DraftEntry[]>();
+  const statusById = new Map<string, PlanStatus>();
   for (const p of toSend) {
-    if (p.status !== "to_send") continue;
+    if (p.status !== "to_send" && p.status !== "already_in_kimai") continue;
+    statusById.set(p.entry.id, p.status);
     const list = byDay.get(p.entry.date) ?? [];
     list.push(p.entry);
     byDay.set(p.entry.date, list);
@@ -46,6 +53,36 @@ export function buildSendBatch(toSend: PlannedEntry[], opts: { includeDetail?: b
     }
     let cursor = timeToMinutes(entries[0].start);
     for (const [k, list] of groups) {
+      // Groupe déjà dans Kimai : seule la description peut changer, sur l'entrée existante.
+      if (list.every((e) => statusById.get(e.id) === "already_in_kimai")) {
+        const description = opts.includeDetail ? detailText(list) : "";
+        const record = (opts.existing ?? []).find(
+          (r) => splitKimaiDate(r.begin).date === date && r.project === list[0].kimaiProjectId && r.activity === list[0].kimaiActivityId,
+        );
+        if (record && description && description !== (record.description ?? "")) {
+          out.push({
+            key: `${date}|${k}`,
+            date,
+            start: list[0].start,
+            durationMinutes: list.reduce((s, e) => s + e.durationMinutes, 0),
+            kimaiProjectId: list[0].kimaiProjectId!,
+            kimaiActivityId: list[0].kimaiActivityId!,
+            labels: [...new Set(list.map((e) => e.label))],
+            sources: [...new Set(list.map((e) => e.source))],
+            entryIds: list.map((e) => e.id),
+            updateId: record.id,
+            payload: {
+              begin: record.begin,
+              end: record.end ?? record.begin,
+              project: list[0].kimaiProjectId!,
+              activity: list[0].kimaiActivityId!,
+              description,
+              tags: AUTOFILL_TAG,
+            },
+          });
+        }
+        continue;
+      }
       const durationMinutes = list.reduce((s, e) => s + e.durationMinutes, 0);
       const labels = [...new Set(list.map((e) => e.label))];
       const start = minutesToTime(cursor);

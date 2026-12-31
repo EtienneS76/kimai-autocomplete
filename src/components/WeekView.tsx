@@ -322,9 +322,10 @@ export default function WeekView({
   const excludedDays = daysToSend.filter((d) => !checkedDays.includes(d))
   /** Plan restreint aux jours cochés : c'est lui qui est récapitulé et envoyé. */
   const planToSend = planForDays(plan, excludedDays)
-  const toSend = planToSend.filter((p) => p.status === 'to_send')
-  /** Ce qui sera réellement envoyé : une entrée par jour + projet + activité (description vide par défaut). */
-  const batch = buildSendBatch(toSend, { includeDetail: !!settings.kimaiIncludeDetail })
+  const batch = buildSendBatch(
+    planToSend.filter((p) => p.status === 'to_send' || p.status === 'already_in_kimai'),
+    { includeDetail: !!settings.kimaiIncludeDetail, existing },
+  )
   const toggleSendDay = (date: string) =>
     onSendChoices({ ...sendChoices, [date]: !isDayChecked(date, daysToSend, sendChoices) })
   const allDaysBox = useRef<HTMLInputElement>(null)
@@ -620,7 +621,8 @@ export default function WeekView({
     const out: SendResult[] = []
     for (const b of batch) {
       try {
-        await client.createTimesheet(b.payload)
+        if (b.updateId !== undefined) await client.updateTimesheetDescription(b.updateId, b.payload.description ?? '')
+        else await client.createTimesheet(b.payload)
         out.push({ id: b.key, ok: true })
       } catch (e) {
         out.push({ id: b.key, ok: false, message: errorText(e) })
