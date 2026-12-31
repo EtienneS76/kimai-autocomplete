@@ -173,6 +173,7 @@ export default function WeekView({
   onMonday: setMonday,
 }: Props) {
   const [existing, setExisting] = useState<KimaiTimesheet[]>([])
+  const [descOverrides, setDescOverrides] = useState<Record<string, string>>({})
   const [loadError, setLoadError] = useState<string | null>(null)
   const [events, setEvents] = useState<CalendarEvent[]>([])
   const [calendarError, setCalendarError] = useState<string | null>(null)
@@ -322,9 +323,15 @@ export default function WeekView({
   const excludedDays = daysToSend.filter((d) => !checkedDays.includes(d))
   /** Plan restreint aux jours cochés : c'est lui qui est récapitulé et envoyé. */
   const planToSend = planForDays(plan, excludedDays)
-  const batch = buildSendBatch(
+  const rawBatch = buildSendBatch(
     planToSend.filter((p) => p.status === 'to_send' || p.status === 'already_in_kimai'),
     { includeDetail: !!settings.kimaiIncludeDetail, existing },
+  )
+  /** Ce qui sera réellement envoyé : descriptions modifiées dans le récapitulatif, par entrée. */
+  const batch = rawBatch.map((b) =>
+    descOverrides[b.key] === undefined
+      ? b
+      : { ...b, payload: { ...b.payload, description: descOverrides[b.key] } },
   )
   const toggleSendDay = (date: string) =>
     onSendChoices({ ...sendChoices, [date]: !isDayChecked(date, daysToSend, sendChoices) })
@@ -742,6 +749,9 @@ export default function WeekView({
           results={results}
           onConfirm={() => void send()}
           onClose={() => setReviewOpen(false)}
+          onDescriptionChange={(key, description) =>
+            setDescOverrides((o) => ({ ...o, [key]: description }))
+          }
         />
       )}
 

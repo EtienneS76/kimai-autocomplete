@@ -23,6 +23,7 @@ export default function SendReviewModal({
   results,
   onConfirm,
   onClose,
+  onDescriptionChange,
 }: {
   batch: BatchEntry[];
   incomplete: PlannedEntry[];
@@ -34,6 +35,8 @@ export default function SendReviewModal({
   results: SendResult[] | null;
   onConfirm: () => void;
   onClose: () => void;
+  /** Modifie la description d'une entrée avant envoi (clé = BatchEntry.key). */
+  onDescriptionChange: (key: string, description: string) => void;
 }) {
   const dialog = useRef<HTMLDivElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
@@ -165,10 +168,16 @@ export default function SendReviewModal({
                                 {b.labels.length > 1 ? `${b.labels.length} éléments : ` : ""}
                                 {b.labels.join(" · ")}
                               </span>
-                              <span className="send-desc">
-                                <span className="send-desc-label">Description envoyée :</span>
-                                {b.payload.description || " (vide)"}
-                              </span>
+                              <textarea
+                                className="send-desc-input"
+                                rows={2}
+                                aria-label={`Description pour ${b.date} ${b.start}`}
+                                placeholder="Description (facultatif)"
+                                value={b.payload.description ?? ""}
+                                disabled={sending}
+                                onChange={(e) => onDescriptionChange(b.key, e.target.value)}
+                              />
+                              {b.updateId !== undefined && <span className="send-desc-label">Mise à jour d'une entrée existante</span>}
                             </span>
                           </li>
                         );

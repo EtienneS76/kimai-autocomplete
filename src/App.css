@@ -2598,6 +2598,7 @@ button.contrib-item:hover, button.contrib-item:focus-visible { border-radius: 6p
 .send-dest { font-size: 12px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .send-desc { display: block; margin-top: 4px; font-size: 12px; color: var(--text); white-space: pre-line; font-family: ui-monospace, Menlo, monospace; }
 .send-desc-label { display: block; font-family: inherit; color: var(--text-muted); }
+.send-desc-input { width: 100%; margin-top: 4px; resize: vertical; font: inherit; font-size: 12px; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--text); }
 .send-row.excluded .send-dest { color: var(--warn); }
 .send-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--line); }
 .send-result p { margin: 0 0 8px; }

@@ -63,7 +63,7 @@ export default function PreferencesView({ settings, referential, onChange, only 
         {card(
           "prefs-week",
           "Envoi vers Kimai",
-          "Chaque jour, le temps d'un même projet + activité est envoyé en une seule entrée. Sans description, Kimai affiche une seule ligne par projet + activité dans sa vue hebdomadaire.",
+          "Une entrée par jour, projet et activité. La description se modifie dans le récapitulatif avant envoi.",
           <label className="checkbox">
             <input
               type="checkbox"
@@ -72,7 +72,7 @@ export default function PreferencesView({ settings, referential, onChange, only 
             />
             Inclure le détail (issues, réunions) dans la description Kimai
           </label>,
-          "Activé, la description range les commits et les reviews du jour (avec les issues liées) sous « Commits » et « Reviews ». Les réunions restent en libellés.",
+          "Commits et reviews listés sous « Commits » et « Reviews ».",
         )}
 
         {card(
