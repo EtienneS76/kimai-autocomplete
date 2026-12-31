@@ -161,6 +161,8 @@ export interface AllocatedDay {
   /** Jour à venir : rien n'est proposé. */
   future?: boolean;
   buckets: AllocatedBucket[];
+  /** Lignes de détail GitHub du jour (même si le temps restant est nul), pour les compléments. */
+  lines: DetailLine[];
 }
 
 /** Applique les associations directes : le signal ou l'issue passe dans un paquet à part. */
@@ -201,6 +203,15 @@ export function allocateGithub(input: AllocationInput): DraftEntry[] {
   return allocateGithubDetailed(input).drafts;
 }
 
+/** Lignes de détail (commits / reviews) de tous les signaux d'un jour, dédoublonnées. */
+function linesOf(input: { signals: GhSignal[]; issues: GhIssue[] }, date: string): DetailLine[] {
+  const lines: DetailLine[] = [];
+  for (const b of dayBuckets(date, input.signals, input.issues))
+    for (const l of b.lines)
+      if (!lines.some((x) => x.section === l.section && x.text === l.text)) lines.push(l);
+  return lines;
+}
+
 /** Comme allocateGithub, avec en plus le détail par jour et par paquet (pour le rapport). */
 export function allocateGithubDetailed(raw: AllocationInput): { drafts: DraftEntry[]; days: AllocatedDay[] } {
   const input = withOverrides(raw);
@@ -212,11 +223,11 @@ export function allocateGithubDetailed(raw: AllocationInput): { drafts: DraftEnt
     const remaining = input.targetMinutes - used;
     const noSignal = !input.signals.some((s) => s.date === date);
     if (input.today && date > input.today) {
-      days.push({ date, remaining: 0, noSignal, future: true, buckets: [] });
+      days.push({ date, remaining: 0, noSignal, future: true, buckets: [], lines: [] });
       continue;
     }
     if (remaining < QUARTER) {
-      days.push({ date, remaining: 0, noSignal, buckets: [] });
+      days.push({ date, remaining: 0, noSignal, buckets: [], lines: linesOf(input, date) });
       continue;
     }
     const buckets = dayBuckets(date, input.signals, input.issues);
@@ -225,6 +236,7 @@ export function allocateGithubDetailed(raw: AllocationInput): { drafts: DraftEnt
       date,
       remaining,
       noSignal,
+      lines: linesOf(input, date),
       buckets: buckets.map((b, i) => {
         const m = b.project !== null ? input.mapping[b.project] : undefined;
         return { ...b, minutes: minutes[i], kimaiProjectId: m?.kimaiProjectId, kimaiActivityId: m?.kimaiActivityId };

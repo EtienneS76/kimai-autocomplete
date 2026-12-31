@@ -23,7 +23,7 @@ import WeekNavigator from './WeekNavigator'
 import LoadingOverlay from './LoadingOverlay'
 import SyncButton from './SyncButton'
 import {
-  allocateGithub,
+  allocateGithubDetailed,
   type GithubMapping,
   type IssueOverrides,
 } from '../lib/allocation'
@@ -256,9 +256,9 @@ export default function WeekView({
         : [...absences, date].sort(),
     )
   // GitHub : le temps restant de chaque jour ouvré non absent, réparti selon l'activité.
-  const githubDrafts = useMemo(() => {
-    if (!github) return []
-    return allocateGithub({
+  const githubAlloc = useMemo(() => {
+    if (!github) return { drafts: [] as DraftEntry[], days: [] }
+    return allocateGithubDetailed({
       days: githubDays(monday, settings, absences),
       targetMinutes: Math.round(settings.dailyTargetHours * 60),
       busy: busyFrom(existing, draftsWithFills),
@@ -286,24 +286,31 @@ export default function WeekView({
     githubMapping,
     issueOverrides,
   ])
+  const githubDrafts = githubAlloc.drafts
+  /** Détail GitHub de chaque jour : rattaché aux compléments du jour, même si GitHub n'a plus de temps à placer. */
+  const githubLinesByDay = useMemo(
+    () => new Map(githubAlloc.days.map((d) => [d.date, d.lines])),
+    [githubAlloc],
+  )
   const allDrafts = useMemo(
     () =>
       applyEntryOverrides(
-        [...draftsWithFills, ...githubDrafts].map((d) =>
-          d.source === 'manual' &&
-          d.kimaiProjectId === undefined &&
-          settings.githubDefaultProjectId !== undefined &&
-          settings.githubDefaultActivityId !== undefined
+        [...draftsWithFills, ...githubDrafts].map((d) => {
+          if (d.source !== 'manual') return d
+          const withLines = d.details ? d : { ...d, details: githubLinesByDay.get(d.date) }
+          return withLines.kimaiProjectId === undefined &&
+            settings.githubDefaultProjectId !== undefined &&
+            settings.githubDefaultActivityId !== undefined
             ? {
-                ...d,
+                ...withLines,
                 kimaiProjectId: settings.githubDefaultProjectId,
                 kimaiActivityId: settings.githubDefaultActivityId,
               }
-            : d,
-        ),
+            : withLines
+        }),
         entryOverrides,
       ).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start)),
-    [draftsWithFills, githubDrafts, entryOverrides, settings],
+    [draftsWithFills, githubDrafts, githubLinesByDay, entryOverrides, settings],
   )
   const plan = useMemo(
     () => planWeek(allDrafts, existing),
