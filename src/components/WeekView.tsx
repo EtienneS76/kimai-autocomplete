@@ -174,7 +174,6 @@ export default function WeekView({
 }: Props) {
   const [existing, setExisting] = useState<KimaiTimesheet[]>([])
   const [descOverrides, setDescOverrides] = useState<Record<string, string>>({})
-  const [removedKeys, setRemovedKeys] = useState<string[]>([])
   const [loadError, setLoadError] = useState<string | null>(null)
   const [events, setEvents] = useState<CalendarEvent[]>([])
   const [calendarError, setCalendarError] = useState<string | null>(null)
@@ -347,7 +346,7 @@ export default function WeekView({
   const rawBatch = buildSendBatch(
     planToSend.filter((p) => p.status === 'to_send' || p.status === 'already_in_kimai'),
     { includeDetail: !!settings.kimaiIncludeDetail, existing },
-  ).filter((b) => !removedKeys.includes(b.key))
+  )
   /** Ce qui sera réellement envoyé : descriptions modifiées dans le récapitulatif, par entrée. */
   const batch = rawBatch.map((b) =>
     descOverrides[b.key] === undefined
@@ -792,16 +791,10 @@ export default function WeekView({
               label: t.description || labelFor(t.project, t.activity),
             }
           })}
-          onRemoveRow={(key) => setRemovedKeys((k) => [...k, key])}
           commentUpdates={commentUpdates}
           onApplyComments={async () => {
             if (!client) return
             for (const u of commentUpdates) await client.updateTimesheetDescription(u.id, u.description)
-            await reload()
-          }}
-          onDeleteSynced={async (id) => {
-            if (!client) return
-            await client.deleteTimesheet(id)
             await reload()
           }}
           labelFor={labelFor}

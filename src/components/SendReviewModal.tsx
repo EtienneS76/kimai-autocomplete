@@ -29,8 +29,6 @@ export default function SendReviewModal({
   onDescriptionChange,
   onMergeFragments,
   synced,
-  onRemoveRow,
-  onDeleteSynced,
   commentUpdates,
   onApplyComments,
   referential,
@@ -52,14 +50,11 @@ export default function SendReviewModal({
   onDescriptionChange: (key: string, description: string) => void;
   /** Regroupe les lignes fragmentées de Kimai (supprime et recrée). Absent : pas de bouton. */
   onMergeFragments?: () => Promise<void>;
-  /** Entrées déjà présentes dans Kimai cette semaine (affichées pour suppression). */
+  /** Entrées déjà présentes dans Kimai cette semaine (affichées pour information). */
   synced: { id: number; date: string; start: string; minutes: number; label: string }[];
-  /** Retire une ligne du récapitulatif (elle ne sera pas envoyée). */
-  onRemoveRow: (key: string) => void;
   /** Entrées Kimai sans commentaire, à compléter avec les PRs / commentaires GitHub du jour. */
   commentUpdates: { id: number; date: string; description: string }[];
   onApplyComments: () => Promise<void>;
-  onDeleteSynced: (id: number) => Promise<void>;
   /** Référentiel Kimai, pour affecter un projet / activité aux lignes non rattachées. */
   referential: Referential | null;
   /** Affecte un projet / activité à une ligne non rattachée (elle rejoint alors le regroupement du jour). */
@@ -85,11 +80,6 @@ export default function SendReviewModal({
   const failed = results?.filter((x) => !x.ok) ?? [];
   const okCount = (results?.length ?? 0) - failed.length;
   const entryOf = (key: string) => batch.find((b) => b.key === key);
-  const [pendingDelete, setPendingDelete] = useState<number | null>(null);
-  const runDelete = async (id: number) => {
-    setPendingDelete(null);
-    await onDeleteSynced(id);
-  };
   const [confirmMerge, setConfirmMerge] = useState(false);
   const [merging, setMerging] = useState(false);
   const runMerge = async () => {
@@ -262,9 +252,6 @@ export default function SendReviewModal({
                                 onChange={(e) => onDescriptionChange(b.key, e.target.value)}
                               />
                               {b.updateId !== undefined && <span className="send-desc-label">Mise à jour d'une entrée existante</span>}
-                              <button type="button" className="send-x" title="Retirer du récapitulatif" aria-label="Retirer du récapitulatif" disabled={sending} onClick={() => onRemoveRow(b.key)}>
-                                ×
-                              </button>
                             </span>
                           </li>
                         );
@@ -294,21 +281,6 @@ export default function SendReviewModal({
                           </span>
                           <span className="send-text">
                             <span className="send-title">Déjà dans Kimai : {s.label}</span>
-                            {!sending &&
-                              (pendingDelete === s.id ? (
-                                <span className="send-x-confirm">
-                                  <button type="button" className="send-x danger" title="Confirmer la suppression dans Kimai" aria-label="Confirmer la suppression dans Kimai" onClick={() => void runDelete(s.id)}>
-                                    ✓
-                                  </button>
-                                  <button type="button" className="send-x" title="Annuler" aria-label="Annuler" onClick={() => setPendingDelete(null)}>
-                                    ×
-                                  </button>
-                                </span>
-                              ) : (
-                                <button type="button" className="send-x" title="Supprimer dans Kimai" aria-label="Supprimer dans Kimai" onClick={() => setPendingDelete(s.id)}>
-                                  ×
-                                </button>
-                              ))}
                           </span>
                         </li>
                       ))}
