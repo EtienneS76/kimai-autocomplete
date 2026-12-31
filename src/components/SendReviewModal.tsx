@@ -262,8 +262,8 @@ export default function SendReviewModal({
                                 onChange={(e) => onDescriptionChange(b.key, e.target.value)}
                               />
                               {b.updateId !== undefined && <span className="send-desc-label">Mise à jour d'une entrée existante</span>}
-                              <button type="button" className="send-remove" disabled={sending} onClick={() => onRemoveRow(b.key)}>
-                                Retirer du récapitulatif
+                              <button type="button" className="send-x" title="Retirer du récapitulatif" aria-label="Retirer du récapitulatif" disabled={sending} onClick={() => onRemoveRow(b.key)}>
+                                ×
                               </button>
                             </span>
                           </li>
@@ -296,17 +296,17 @@ export default function SendReviewModal({
                             <span className="send-title">Déjà dans Kimai : {s.label}</span>
                             {!sending &&
                               (pendingDelete === s.id ? (
-                                <span>
-                                  <button type="button" className="danger" onClick={() => void runDelete(s.id)}>
-                                    Confirmer la suppression dans Kimai
-                                  </button>{" "}
-                                  <button type="button" onClick={() => setPendingDelete(null)}>
-                                    Annuler
+                                <span className="send-x-confirm">
+                                  <button type="button" className="send-x danger" title="Confirmer la suppression dans Kimai" aria-label="Confirmer la suppression dans Kimai" onClick={() => void runDelete(s.id)}>
+                                    ✓
+                                  </button>
+                                  <button type="button" className="send-x" title="Annuler" aria-label="Annuler" onClick={() => setPendingDelete(null)}>
+                                    ×
                                   </button>
                                 </span>
                               ) : (
-                                <button type="button" className="send-remove" onClick={() => setPendingDelete(s.id)}>
-                                  Supprimer dans Kimai
+                                <button type="button" className="send-x" title="Supprimer dans Kimai" aria-label="Supprimer dans Kimai" onClick={() => setPendingDelete(s.id)}>
+                                  ×
                                 </button>
                               ))}
                           </span>
