@@ -288,10 +288,22 @@ export default function WeekView({
   ])
   const allDrafts = useMemo(
     () =>
-      applyEntryOverrides([...draftsWithFills, ...githubDrafts], entryOverrides).sort(
-        (a, b) => (a.date + a.start).localeCompare(b.date + b.start),
-      ),
-    [draftsWithFills, githubDrafts, entryOverrides],
+      applyEntryOverrides(
+        [...draftsWithFills, ...githubDrafts].map((d) =>
+          d.source === 'manual' &&
+          d.kimaiProjectId === undefined &&
+          settings.githubDefaultProjectId !== undefined &&
+          settings.githubDefaultActivityId !== undefined
+            ? {
+                ...d,
+                kimaiProjectId: settings.githubDefaultProjectId,
+                kimaiActivityId: settings.githubDefaultActivityId,
+              }
+            : d,
+        ),
+        entryOverrides,
+      ).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start)),
+    [draftsWithFills, githubDrafts, entryOverrides, settings],
   )
   const plan = useMemo(
     () => planWeek(allDrafts, existing),
