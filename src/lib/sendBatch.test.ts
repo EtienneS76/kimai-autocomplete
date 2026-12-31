@@ -107,6 +107,18 @@ describe("envoi regroupé vers Kimai", () => {
     expect(overDailyLimit(batch, existing, 480)).toEqual([]);
   });
 
+  it("un dépassement déjà présent dans Kimai ne bloque pas une simple mise à jour de description", () => {
+    const existing: KimaiTimesheet[] = [
+      { id: 1, begin: "2026-11-23T09:00:00+0100", end: null, duration: 9 * 3600, project: 1, activity: 2, description: "", tags: [] },
+    ];
+    const batch = buildSendBatch(planWeek([d({ id: "g", start: "09:00", durationMinutes: 30, label: "X", details: [{ section: "Commits", text: "X" }] })], existing), {
+      includeDetail: true,
+      existing,
+    });
+    expect(batch.every((b) => b.updateId !== undefined)).toBe(true);
+    expect(overDailyLimit(batch, existing, 450)).toEqual([]);
+  });
+
   it("regroupe des lignes fragmentées : première heure, durée totale, descriptions uniques", () => {
     const group: KimaiTimesheet[] = [
       { id: 1, begin: "2026-11-23T10:00:00+0100", end: null, duration: 1800, project: 9, activity: 9, description: "B", tags: [] },

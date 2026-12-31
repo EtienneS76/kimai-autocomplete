@@ -184,14 +184,16 @@ export function overDailyLimit(
   existing: KimaiTimesheet[],
   dailyLimit: number,
 ): { date: string; total: number }[] {
-  return [...new Set(batch.map((b) => b.date))]
+  // Seuls les jours où le lot ajoute du temps comptent : un dépassement déjà présent dans Kimai ne bloque pas une simple mise à jour.
+  const adding = batch.filter((b) => b.updateId === undefined);
+  return [...new Set(adding.map((b) => b.date))]
     .map((date) => ({
       date,
       total:
         existing
           .filter((t) => splitKimaiDate(t.begin).date === date)
           .reduce((s, t) => s + Math.round((t.duration ?? 0) / 60), 0) +
-        batch.filter((b) => b.date === date && b.updateId === undefined).reduce((s, b) => s + b.durationMinutes, 0),
+        adding.filter((b) => b.date === date).reduce((s, b) => s + b.durationMinutes, 0),
     }))
     .filter((x) => x.total > dailyLimit);
 }
